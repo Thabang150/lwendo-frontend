@@ -12,7 +12,8 @@ import { formatDate } from '../utils/formatters.js';
 import { getId } from '../utils/entities.js';
 
 export default function Categories() {
-  const { data: categories = [], loading, error, refresh } = useResource(getCategories);
+  const { data, loading, error, refresh } = useResource(getCategories);
+  const categories = Array.isArray(data) ? data : [];
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [selected, setSelected] = useState(undefined);
