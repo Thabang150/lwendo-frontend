@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
+import CategoryTreeSelector from '../categories/CategoryTreeSelector.jsx';
+import { getCategoryPath } from '../../utils/categories.js';
+import { getId } from '../../utils/entities.js';
 import Button from '../ui/Button.jsx';
 
 function itemToFields(item) {
@@ -11,12 +14,19 @@ function itemToFields(item) {
     productName: item?.productName || '',
     quantity: item?.quantity ?? '',
     unit: item?.unit || '',
+    category: getId(item?.category) || '',
     notes: item?.notes || '',
     specifications: entries.length ? entries.map(([key, value]) => ({ key, value: String(value) })) : [{ key: '', value: '' }],
   };
 }
 
-export default function RequestItemForm({ item, onSubmit, onCancel, submitting = false }) {
+export default function RequestItemForm({
+  item,
+  categories = [],
+  onSubmit,
+  onCancel,
+  submitting = false,
+}) {
   const [form, setForm] = useState(() => itemToFields(item));
   const [error, setError] = useState('');
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
@@ -43,6 +53,7 @@ export default function RequestItemForm({ item, onSubmit, onCancel, submitting =
       productName: form.productName.trim(),
       quantity,
       unit: form.unit.trim(),
+      category: form.category || null,
       specifications: specs,
       notes: form.notes.trim(),
     });
@@ -62,6 +73,26 @@ export default function RequestItemForm({ item, onSubmit, onCancel, submitting =
       <label className="field"><span>Unit <i>*</i></span>
         <input onChange={(event) => update('unit', event.target.value)} placeholder="e.g. L, kg, boxes" value={form.unit} />
       </label>
+      <CategoryTreeSelector
+        categories={categories}
+        label="Category (recommended)"
+        onChange={(value) => update('category', value)}
+        placeholder="Choose the most suitable category"
+        value={form.category}
+      />
+      <p className="field-hint">
+        Choose the most specific suitable category, preferably a subcategory.
+      </p>
+      {form.category && (
+        <p className="field-hint">
+          Selected category path:{' '}
+          <strong>
+            {getCategoryPath(form.category, categories)
+              .map((category) => category.name)
+              .join(' → ')}
+          </strong>
+        </p>
+      )}
       <div className="field">
         <div className="field-heading"><span>Specifications</span>
           <button

@@ -10,6 +10,8 @@ import Modal from '../components/ui/Modal.jsx';
 import { ErrorState, LoadingState } from '../components/ui/States.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
 import { useRequest } from '../hooks/useRequests.js';
+import { useResource } from '../hooks/useResource.js';
+import { getCategories } from '../services/categoryService.js';
 import { requestService } from '../services/requestService.js';
 import { getRequestId } from '../utils/formatters.js';
 
@@ -19,6 +21,7 @@ export default function RequestDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { request, loading, error, refresh } = useRequest(id);
+  const categoriesResult = useResource(getCategories);
   const [modal, setModal] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const notify = useToast();
@@ -87,34 +90,55 @@ export default function RequestDetail() {
         </label>
         <Button onClick={() => setModal('add-item')} variant="secondary"><Plus size={16} /> Add item</Button>
       </div>
-      <RequestDetails request={request} />
+      <RequestDetails categories={categoriesResult.data || []} request={request} />
       {modal === 'edit' && (
         <Modal onClose={() => setModal('')} title="Edit procurement request">
-          <RequestForm
-            onCancel={() => setModal('')}
-            onSubmit={(payload) => mutate(() => requestService.update(getRequestId(request), payload), 'Request updated.')}
-            request={request}
-            submitting={submitting}
-          />
+          {categoriesResult.loading ? (
+            <LoadingState label="Loading categories…" />
+          ) : categoriesResult.error ? (
+            <ErrorState message={categoriesResult.error} onRetry={categoriesResult.refresh} />
+          ) : (
+            <RequestForm
+              categories={categoriesResult.data || []}
+              onCancel={() => setModal('')}
+              onSubmit={(payload) => mutate(() => requestService.update(getRequestId(request), payload), 'Request updated.')}
+              request={request}
+              submitting={submitting}
+            />
+          )}
         </Modal>
       )}
       {modal === 'add-item' && (
         <Modal onClose={() => setModal('')} title="Add request item">
-          <RequestItemForm
-            onCancel={() => setModal('')}
-            onSubmit={(payload) => mutate(() => requestService.addItem(id, payload), 'Item added.')}
-            submitting={submitting}
-          />
+          {categoriesResult.loading ? (
+            <LoadingState label="Loading categories…" />
+          ) : categoriesResult.error ? (
+            <ErrorState message={categoriesResult.error} onRetry={categoriesResult.refresh} />
+          ) : (
+            <RequestItemForm
+              categories={categoriesResult.data || []}
+              onCancel={() => setModal('')}
+              onSubmit={(payload) => mutate(() => requestService.addItem(id, payload), 'Item added.')}
+              submitting={submitting}
+            />
+          )}
         </Modal>
       )}
       {selectedItem && (
         <Modal onClose={() => setModal('')} title="Edit request item">
-          <RequestItemForm
-            item={selectedItem}
-            onCancel={() => setModal('')}
-            onSubmit={(payload) => mutate(() => requestService.updateItem(id, selectedItem._id || selectedItem.id, payload), 'Item updated.')}
-            submitting={submitting}
-          />
+          {categoriesResult.loading ? (
+            <LoadingState label="Loading categories…" />
+          ) : categoriesResult.error ? (
+            <ErrorState message={categoriesResult.error} onRetry={categoriesResult.refresh} />
+          ) : (
+            <RequestItemForm
+              categories={categoriesResult.data || []}
+              item={selectedItem}
+              onCancel={() => setModal('')}
+              onSubmit={(payload) => mutate(() => requestService.updateItem(id, selectedItem._id || selectedItem.id, payload), 'Item updated.')}
+              submitting={submitting}
+            />
+          )}
         </Modal>
       )}
       {request.items?.length > 0 && (

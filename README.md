@@ -45,4 +45,4 @@ For a deployed backend, set this variable to its HTTPS API base URL, ending in `
 - `src/hooks` — request data loading and refresh
 - `src/utils` — shared formatting and category hierarchy helpers
 
-Dashboard, categories, suppliers, products and procurement requests use live API data. Category records support a parent/subcategory hierarchy; supplier coverage stores category references and product supplier listings use the existing supplier-listing endpoints. Other navigation modules remain placeholders until their backend workflows are implemented.
+Dashboard, categories, suppliers, products and procurement requests use live API data. Category records support a parent/subcategory hierarchy; request items and products can use the shared category selector, supplier coverage stores category references, and product supplier listings use the existing supplier-listing endpoints. Other navigation modules remain placeholders until their backend workflows are implemented.

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
+import { getId } from '../../utils/entities.js';
 import Button from '../ui/Button.jsx';
 import RequestItemForm from './RequestItemForm.jsx';
 
@@ -12,6 +13,7 @@ function normalizeItem(item) {
     productName: item?.productName || '',
     quantity: item?.quantity ?? '',
     unit: item?.unit || '',
+    category: getId(item?.category) || '',
     notes: item?.notes || '',
     specifications: entries.length ? entries : [{ key: '', value: '' }],
   };
@@ -26,12 +28,19 @@ function itemToPayload(item) {
     productName: item.productName.trim(),
     quantity: Number(item.quantity),
     unit: item.unit.trim(),
+    category: item.category || null,
     specifications,
     notes: item.notes.trim(),
   };
 }
 
-export default function RequestForm({ request, onSubmit, onCancel, submitting = false }) {
+export default function RequestForm({
+  request,
+  categories = [],
+  onSubmit,
+  onCancel,
+  submitting = false,
+}) {
   const [title, setTitle] = useState(request?.title || '');
   const [description, setDescription] = useState(request?.description || '');
   const [items, setItems] = useState((request?.items || []).map(normalizeItem));
@@ -63,6 +72,7 @@ export default function RequestForm({ request, onSubmit, onCancel, submitting = 
   if (itemEditor) {
     return (
       <RequestItemForm
+        categories={categories}
         item={itemEditor.index === null ? null : items[itemEditor.index]}
         onCancel={() => setItemEditor(null)}
         onSubmit={saveItem}

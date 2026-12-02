@@ -1,8 +1,25 @@
 import { Box, CalendarDays, Clock3, FileText } from 'lucide-react';
 import { formatDate } from '../../utils/formatters.js';
+import { getCategoryPath } from '../../utils/categories.js';
+import { getId } from '../../utils/entities.js';
 import RequestStatusBadge from './RequestStatusBadge.jsx';
 
-export default function RequestDetails({ request }) {
+function getItemCategoryLabel(category, categories) {
+  if (!category) return 'Category not assigned';
+
+  const path = getCategoryPath(category, categories);
+  if (path.length) {
+    return path.map((entry) => entry.name).join(' → ');
+  }
+
+  if (typeof category === 'object' && category.name) {
+    return category.name;
+  }
+
+  return getId(category) ? 'Category unavailable' : 'Category not assigned';
+}
+
+export default function RequestDetails({ request, categories = [] }) {
   return (
     <div className="request-detail">
       <section className="panel detail-overview">
@@ -28,6 +45,10 @@ export default function RequestDetails({ request }) {
                 <span className="detail-item__icon"><Box size={18} /></span>
                 <div className="detail-item__body">
                   <div className="detail-item__heading"><strong>{item.productName}</strong><span>{item.quantity} {item.unit}</span></div>
+                  <p className="detail-item__category">
+                    <span>Category</span>
+                    {getItemCategoryLabel(item.category, categories)}
+                  </p>
                   {item.specifications && typeof item.specifications === 'object' && Object.keys(item.specifications).length > 0 && (
                     <dl className="spec-display">
                       {Object.entries(item.specifications).map(([key, value]) => (

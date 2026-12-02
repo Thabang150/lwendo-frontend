@@ -9,12 +9,15 @@ import Modal from '../components/ui/Modal.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/States.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
 import { useRequests } from '../hooks/useRequests.js';
+import { useResource } from '../hooks/useResource.js';
+import { getCategories } from '../services/categoryService.js';
 import { requestService } from '../services/requestService.js';
 
 const statuses = ['draft', 'submitted', 'processing', 'completed', 'cancelled'];
 
 export default function Requests() {
   const { requests, loading, error, refresh } = useRequests();
+  const categoriesResult = useResource(getCategories);
   const [searchParams, setSearchParams] = useSearchParams();
   const [isCreateOpen, setIsCreateOpen] = useState(() => searchParams.get('new') === '1');
   const [query, setQuery] = useState('');
@@ -101,7 +104,18 @@ export default function Requests() {
       </section>
       {isCreateOpen && (
         <Modal onClose={closeCreate} title="Create procurement request">
-          <RequestForm onCancel={closeCreate} onSubmit={createRequest} submitting={submitting} />
+          {categoriesResult.loading ? (
+            <LoadingState label="Loading categories…" />
+          ) : categoriesResult.error ? (
+            <ErrorState message={categoriesResult.error} onRetry={categoriesResult.refresh} />
+          ) : (
+            <RequestForm
+              categories={categoriesResult.data || []}
+              onCancel={closeCreate}
+              onSubmit={createRequest}
+              submitting={submitting}
+            />
+          )}
         </Modal>
       )}
     </>
