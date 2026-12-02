@@ -1,38 +1,32 @@
-import { apiRequest } from './api.js';
+import { api } from './api.js';
 
-const requestPath = '/requests';
-const jsonBody = (body) => JSON.stringify(body);
+const path = '/requests';
+const idPath = (id) => `${path}/${encodeURIComponent(id)}`;
+const itemPath = (id, itemId) =>
+  `${idPath(id)}/items/${encodeURIComponent(itemId)}`;
+
+export const getRequests = (params) => api.get(path, params);
+export const getRequest = (id) => api.get(idPath(id));
+export const createRequest = (body) => api.post(path, body);
+export const updateRequest = (id, body) => api.put(idPath(id), body);
+export const deleteRequest = (id) => api.delete(idPath(id));
+export const updateRequestStatus = (id, status) =>
+  api.patch(`${idPath(id)}/status`, { status });
+export const addRequestItem = (id, body) =>
+  api.post(`${idPath(id)}/items`, body);
+export const updateRequestItem = (id, itemId, body) =>
+  api.put(itemPath(id, itemId), body);
+export const removeRequestItem = (id, itemId) =>
+  api.delete(itemPath(id, itemId));
 
 export const requestService = {
-  list: () => apiRequest(requestPath),
-  get: (id) => apiRequest(`${requestPath}/${encodeURIComponent(id)}`),
-  create: (body) =>
-    apiRequest(requestPath, { method: 'POST', body: jsonBody(body) }),
-  update: (id, body) =>
-    apiRequest(`${requestPath}/${encodeURIComponent(id)}`, {
-      method: 'PUT',
-      body: jsonBody(body),
-    }),
-  remove: (id) =>
-    apiRequest(`${requestPath}/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  updateStatus: (id, status) =>
-    apiRequest(`${requestPath}/${encodeURIComponent(id)}/status`, {
-      method: 'PATCH',
-      body: jsonBody({ status }),
-    }),
-  addItem: (id, body) =>
-    apiRequest(`${requestPath}/${encodeURIComponent(id)}/items`, {
-      method: 'POST',
-      body: jsonBody(body),
-    }),
-  updateItem: (id, itemId, body) =>
-    apiRequest(
-      `${requestPath}/${encodeURIComponent(id)}/items/${encodeURIComponent(itemId)}`,
-      { method: 'PUT', body: jsonBody(body) },
-    ),
-  removeItem: (id, itemId) =>
-    apiRequest(
-      `${requestPath}/${encodeURIComponent(id)}/items/${encodeURIComponent(itemId)}`,
-      { method: 'DELETE' },
-    ),
+  list: getRequests,
+  get: getRequest,
+  create: createRequest,
+  update: updateRequest,
+  remove: deleteRequest,
+  updateStatus: updateRequestStatus,
+  addItem: addRequestItem,
+  updateItem: updateRequestItem,
+  removeItem: removeRequestItem,
 };

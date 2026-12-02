@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  Boxes,
   ClipboardList,
   FileCheck2,
   FileText,
@@ -17,6 +18,7 @@ import { NavLink } from 'react-router-dom';
 const links = [
   { label: 'Dashboard', to: '/', icon: LayoutDashboard },
   { label: 'Procurement Requests', to: '/requests', icon: ClipboardList },
+  { label: 'Categories', to: '/categories', icon: Boxes },
   { label: 'Products', to: '/products', icon: Package },
   { label: 'Suppliers', to: '/suppliers', icon: Users },
   { label: 'Clients', to: '/clients', icon: UserRound },

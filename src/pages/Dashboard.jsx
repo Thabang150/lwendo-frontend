@@ -1,29 +1,26 @@
 import { useNavigate } from 'react-router-dom';
-import { Activity, CheckCircle2, ClipboardList, FileEdit, Send } from 'lucide-react';
+import { Boxes, ClipboardList, Package, Users, UserCheck, PackageCheck } from 'lucide-react';
 import PageHeader from '../components/layout/PageHeader.jsx';
 import QuickActions from '../components/dashboard/QuickActions.jsx';
 import RecentRequests from '../components/dashboard/RecentRequests.jsx';
 import StatCard from '../components/dashboard/StatCard.jsx';
 import Button from '../components/ui/Button.jsx';
 import { ErrorState, LoadingState } from '../components/ui/States.jsx';
-import { useRequests } from '../hooks/useRequests.js';
+import { useResource } from '../hooks/useResource.js';
+import { getDashboardOverview } from '../services/dashboardService.js';
 
 const stats = [
-  { key: 'all', label: 'Total requests', icon: ClipboardList, tone: 'blue' },
-  { key: 'draft', label: 'Draft', icon: FileEdit, tone: 'grey' },
-  { key: 'submitted', label: 'Submitted', icon: Send, tone: 'amber' },
-  { key: 'processing', label: 'Processing', icon: Activity, tone: 'violet' },
-  { key: 'completed', label: 'Completed', icon: CheckCircle2, tone: 'green' },
+  { key: 'totalCategories', label: 'Categories', icon: Boxes, tone: 'blue' },
+  { key: 'totalSuppliers', label: 'Suppliers', icon: Users, tone: 'grey' },
+  { key: 'activeSuppliers', label: 'Active suppliers', icon: UserCheck, tone: 'green' },
+  { key: 'totalProducts', label: 'Products', icon: Package, tone: 'violet' },
+  { key: 'activeProducts', label: 'Active products', icon: PackageCheck, tone: 'green' },
+  { key: 'totalRequests', label: 'Procurement requests', icon: ClipboardList, tone: 'amber' },
 ];
 
 export default function Dashboard() {
-  const { requests, loading, error, refresh } = useRequests();
+  const { data, loading, error, refresh } = useResource(getDashboardOverview);
   const navigate = useNavigate();
-  const counts = requests.reduce((result, request) => {
-    result.all += 1;
-    if (Object.hasOwn(result, request.status)) result[request.status] += 1;
-    return result;
-  }, { all: 0, draft: 0, submitted: 0, processing: 0, completed: 0 });
 
   if (loading) return <LoadingState label="Loading your procurement overview…" />;
   if (error) return <ErrorState message={error} onRetry={refresh} />;
@@ -35,13 +32,25 @@ export default function Dashboard() {
         description="A clear view of your procurement activity."
         title="Dashboard"
       />
+      {data.unavailable.length > 0 && (
+        <ErrorState
+          message={`Some dashboard figures are unavailable: ${data.unavailable.join('; ')}`}
+          onRetry={refresh}
+        />
+      )}
       <section aria-label="Procurement request statistics" className="stats-grid">
         {stats.map(({ key, label, icon, tone }) => (
-          <StatCard icon={icon} key={key} label={label} tone={tone} value={counts[key]} />
+          <StatCard
+            icon={icon}
+            key={key}
+            label={label}
+            tone={tone}
+            value={data[key] ?? '—'}
+          />
         ))}
       </section>
       <div className="dashboard-lower">
-        <RecentRequests requests={requests} />
+        <RecentRequests requests={data.recentRequests} />
         <aside className="quick-panel">
           <span className="eyebrow">GET STARTED</span>
           <h2>Keep procurement moving</h2>

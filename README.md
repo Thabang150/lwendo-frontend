@@ -19,7 +19,7 @@ npm install
 npm run dev
 ```
 
-Vite runs at `http://localhost:3000`. The backend must allow that origin through its `CLIENT_URL` CORS configuration.
+Vite runs at `http://localhost:5173`. Configure the backend's `CLIENT_URL` to that exact origin. Production and any additional allowed frontend origins can be listed in `CLIENT_URLS` as a comma-separated allowlist.
 
 ## API configuration
 
