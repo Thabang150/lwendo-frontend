@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Edit3, Plus, Search, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Edit3, Plus, Search, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import PageHeader from '../components/layout/PageHeader.jsx';
 import Button from '../components/ui/Button.jsx';
 import CategoryForm from '../components/categories/CategoryForm.jsx';
@@ -10,10 +11,12 @@ import { useResource } from '../hooks/useResource.js';
 import { categoryService, getCategories } from '../services/categoryService.js';
 import { formatDate } from '../utils/formatters.js';
 import { getId } from '../utils/entities.js';
+import { getChildCategories, getTopLevelCategories } from '../utils/categories.js';
 
 export default function Categories() {
   const { data, loading, error, refresh } = useResource(getCategories);
-  const categories = Array.isArray(data) ? data : [];
+  const allCategories = Array.isArray(data) ? data : [];
+  const categories = getTopLevelCategories(allCategories);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [selected, setSelected] = useState(undefined);
@@ -25,11 +28,6 @@ export default function Categories() {
     return text.includes(query.trim().toLowerCase()) &&
       (!status || String(category.isActive) === status);
   }), [categories, query, status]);
-
-  function parentName(category) {
-    const parentId = getId(category.parentCategory);
-    return categories.find((entry) => getId(entry) === parentId)?.name || 'Top-level';
-  }
 
   async function saveCategory(payload) {
     setSubmitting(true);
@@ -83,13 +81,13 @@ export default function Categories() {
   return (
     <>
       <PageHeader
-        action={<Button onClick={() => setSelected(null)}><Plus size={17} /> New category</Button>}
+        action={<Button onClick={() => setSelected(null)}><Plus size={17} /> Add Main Category</Button>}
         description="Organise products and suppliers with a clear category hierarchy."
         title="Categories"
       />
       <section className="panel requests-panel">
         <div className="list-toolbar">
-          <div className="list-toolbar__title"><h2>All categories</h2><span>{categories.length}</span></div>
+          <div className="list-toolbar__title"><h2>Main categories</h2><span>{categories.length}</span></div>
           <div className="list-toolbar__controls">
             <label className="search-field"><Search size={17} />
               <input aria-label="Search categories" onChange={(event) => setQuery(event.target.value)} placeholder="Search categories…" value={query} />
@@ -106,20 +104,20 @@ export default function Categories() {
         {loading ? <LoadingState label="Loading categories…" /> : error ? <ErrorState message={error} onRetry={refresh} /> : filtered.length ? (
           <div className="table-scroll">
             <table className="data-table">
-              <thead><tr><th>Category</th><th>Parent category</th><th>Subcategories</th><th>Status</th><th>Updated</th><th><span className="sr-only">Actions</span></th></tr></thead>
+              <thead><tr><th>Category</th><th>Subcategories</th><th>Status</th><th>Updated</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
                 {filtered.map((category) => {
-                  const childCount = categories.filter((entry) => getId(entry.parentCategory) === getId(category)).length;
+                  const childCount = getChildCategories(category, allCategories).length;
                   return (
                     <tr key={category._id}>
                       <td><div className="request-cell"><span className="request-cell__icon">{category.name?.slice(0, 1).toUpperCase()}</span>
                         <span><strong>{category.name}</strong><small>{category.description || 'No description'}</small></span></div></td>
-                      <td>{parentName(category)}</td>
                       <td>{childCount}</td>
                       <td><span className={`status-badge ${category.isActive ? 'status-badge--completed' : 'status-badge--cancelled'}`}><span />{category.isActive ? 'Active' : 'Inactive'}</span></td>
                       <td>{formatDate(category.updatedAt)}</td>
                       <td><div className="row-actions">
                         <button aria-label={`Edit ${category.name}`} className="icon-button" disabled={submitting} onClick={() => setSelected(category)} type="button"><Edit3 size={15} /></button>
+                        <Link className="text-link" to={`/categories/${category._id}`}>Manage subcategories <ArrowUpRight size={15} /></Link>
                         <button className="subtle-link" disabled={submitting} onClick={() => toggleActive(category)} type="button">{category.isActive ? 'Deactivate' : 'Activate'}</button>
                         <button aria-label={`Delete ${category.name}`} className="icon-button icon-button--quiet" disabled={submitting || childCount > 0} onClick={() => removeCategory(category)} title={childCount ? 'Move or delete child categories first' : 'Delete category'} type="button"><Trash2 size={15} /></button>
                       </div></td>
@@ -131,17 +129,17 @@ export default function Categories() {
           </div>
         ) : (
           <EmptyState
-            action={categories.length === 0 ? <Button onClick={() => setSelected(null)}><Plus size={16} /> Create category</Button> : null}
+            action={categories.length === 0 ? <Button onClick={() => setSelected(null)}><Plus size={16} /> Add Main Category</Button> : null}
             description={categories.length ? 'Try another search or status filter.' : 'Create the first category to organise procurement records.'}
-            title={categories.length ? 'No matching categories' : 'No categories yet'}
+            title={categories.length ? 'No matching categories' : 'No main categories yet'}
           />
         )}
       </section>
       {selected !== undefined && (
         <Modal onClose={() => setSelected(undefined)} title={selected ? 'Edit category' : 'Create category'}>
           <CategoryForm
-            categories={categories}
             category={selected}
+            parentCategoryId={null}
             onCancel={() => setSelected(undefined)}
             onSubmit={saveCategory}
             submitting={submitting}

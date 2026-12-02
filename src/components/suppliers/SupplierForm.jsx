@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import Button from '../ui/Button.jsx';
 import FormSection from '../ui/FormSection.jsx';
-import { compactObject, getId } from '../../utils/entities.js';
+import SupplierCategoryCoverageSelector from './SupplierCategoryCoverageSelector.jsx';
+import { compactObject } from '../../utils/entities.js';
+import { normalizeCoverageIds } from '../../utils/categories.js';
 
 const emptyContact = () => ({ name: '', position: '', email: '', phone: '' });
 const addressFields = [
@@ -39,7 +41,7 @@ export default function SupplierForm({
     address: Object.fromEntries(
       addressFields.map(([key]) => [key, supplier?.address?.[key] || '']),
     ),
-    categories: (supplier?.categories || []).map(getId),
+    categories: normalizeCoverageIds(supplier?.categories || [], categories),
   }));
   const [error, setError] = useState('');
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
@@ -141,26 +143,12 @@ export default function SupplierForm({
         </div>
       </FormSection>
 
-      <FormSection description="Categories are selected from existing category records." title="Categories">
-        {categories.length ? (
-          <div className="checkbox-grid">
-            {categories.map((category) => (
-              <label className="checkbox-field" key={category._id}>
-                <input
-                  checked={form.categories.includes(category._id)}
-                  onChange={(event) => update(
-                    'categories',
-                    event.target.checked
-                      ? [...form.categories, category._id]
-                      : form.categories.filter((id) => id !== category._id),
-                  )}
-                  type="checkbox"
-                />
-                <span>{category.name}{!category.isActive && <small> · inactive</small>}</span>
-              </label>
-            ))}
-          </div>
-        ) : <p className="field-hint">No categories are available. You can save the supplier without categories.</p>}
+      <FormSection description="Choose a whole main category or specific subcategories. All selections reference existing categories." title="Category coverage">
+        <SupplierCategoryCoverageSelector
+          categories={categories}
+          onChange={(value) => update('categories', value)}
+          value={form.categories}
+        />
       </FormSection>
 
       <FormSection title="Notes">

@@ -3,6 +3,8 @@ import { ArrowUpRight, Plus, Search, SlidersHorizontal } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import PageHeader from '../components/layout/PageHeader.jsx';
 import ProductForm from '../components/products/ProductForm.jsx';
+import CategoryTreeSelector from '../components/categories/CategoryTreeSelector.jsx';
+import CategoryPath from '../components/categories/CategoryPath.jsx';
 import Button from '../components/ui/Button.jsx';
 import Modal from '../components/ui/Modal.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/States.jsx';
@@ -11,7 +13,6 @@ import { useDebouncedValue, useResource } from '../hooks/useResource.js';
 import { getCategories } from '../services/categoryService.js';
 import { createProduct, getProducts } from '../services/productService.js';
 import { getAllSuppliers } from '../services/supplierService.js';
-import { getId } from '../utils/entities.js';
 import { formatDate } from '../utils/formatters.js';
 
 const pageSize = 25;
@@ -84,12 +85,13 @@ export default function Products() {
             <label className="search-field"><Search size={17} />
               <input aria-label="Search products" onChange={(event) => changeFilter(() => setQuery(event.target.value))} placeholder="Search products…" value={query} />
             </label>
-            <label className="filter-field"><SlidersHorizontal size={16} />
-              <select aria-label="Filter products by category" onChange={(event) => changeFilter(() => setCategory(event.target.value))} value={category}>
-                <option value="">All categories</option>
-                {categories.map((entry) => <option key={entry._id} value={entry._id}>{entry.name}</option>)}
-              </select>
-            </label>
+            <CategoryTreeSelector
+              categories={categories}
+              label="Filter by category"
+              onChange={(value) => changeFilter(() => setCategory(value))}
+              placeholder="All categories"
+              value={category}
+            />
             <label className="filter-field">
               <select aria-label="Filter products by supplier" onChange={(event) => changeFilter(() => setSupplier(event.target.value))} value={supplier}>
                 <option value="">All suppliers</option>
@@ -117,7 +119,7 @@ export default function Products() {
                     <tr key={product._id}>
                       <td><div className="request-cell"><span className="request-cell__icon">{product.name?.slice(0, 1).toUpperCase()}</span>
                         <span><strong>{product.name}</strong><small>{product.sku || 'No SKU assigned'}</small></span></div></td>
-                      <td>{typeof product.category === 'object' ? product.category?.name || '—' : categories.find((entry) => entry._id === getId(product.category))?.name || '—'}</td>
+                      <td><CategoryPath categoryId={product.category} categories={categories} /></td>
                       <td>{product.baseUnit}</td>
                       <td>{product.supplierListings?.length || 0}</td>
                       <td><span className={`status-badge ${product.isActive ? 'status-badge--completed' : 'status-badge--cancelled'}`}><span />{product.isActive ? 'Active' : 'Inactive'}</span></td>

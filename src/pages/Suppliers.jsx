@@ -12,6 +12,7 @@ import { getCategories } from '../services/categoryService.js';
 import { createSupplier, getSuppliers } from '../services/supplierService.js';
 import { getId } from '../utils/entities.js';
 import { formatDate } from '../utils/formatters.js';
+import CategoryPath from '../components/categories/CategoryPath.jsx';
 
 const pageSize = 25;
 
@@ -112,7 +113,11 @@ export default function Suppliers() {
                     <tr key={supplier._id}>
                       <td><div className="request-cell"><span className="request-cell__icon">{supplier.companyName?.slice(0, 1).toUpperCase()}</span>
                         <span><strong>{supplier.companyName}</strong><small>{supplier.tradingName || supplier.registrationNumber || 'Supplier profile'}</small></span></div></td>
-                      <td>{(supplier.categories || []).map((id) => categories.find((entry) => entry._id === getId(id))?.name).filter(Boolean).join(', ') || '—'}</td>
+                      <td>{(supplier.categories || []).map((id) => (
+                        <span className="supplier-category-path" key={getId(id)}>
+                          <CategoryPath categoryId={id} categories={categories} />
+                        </span>
+                      ))}</td>
                       <td>{supplier.email || supplier.phone || '—'}</td>
                       <td><span className={`status-badge ${supplier.isActive ? 'status-badge--completed' : 'status-badge--cancelled'}`}><span />{supplier.isActive ? 'Active' : 'Inactive'}</span></td>
                       <td>{formatDate(supplier.updatedAt)}</td>

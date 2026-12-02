@@ -1,10 +1,14 @@
 import { useState } from 'react';
 import Button from '../ui/Button.jsx';
 import { getId } from '../../utils/entities.js';
+import CategoryCoverageSummary from '../suppliers/CategoryCoverageSummary.jsx';
+import { getSupplierCategoryMatch } from '../../utils/categories.js';
 
 export default function SupplierListingForm({
   listing,
   suppliers,
+  categories = [],
+  productCategoryId,
   excludedSupplierIds = [],
   onSubmit,
   onCancel,
@@ -22,9 +26,20 @@ export default function SupplierListingForm({
   }));
   const [error, setError] = useState('');
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
-  const availableSuppliers = suppliers.filter((supplier) =>
-    !excludedSupplierIds.includes(supplier._id) || supplier._id === form.supplier,
-  );
+  const availableSuppliers = suppliers
+    .filter((supplier) =>
+      !excludedSupplierIds.includes(supplier._id) || supplier._id === form.supplier,
+    )
+    .sort((a, b) => {
+      const priority = { specific: 0, broad: 1, none: 2, unavailable: 3 };
+      return priority[getSupplierCategoryMatch(a, productCategoryId, categories)] -
+        priority[getSupplierCategoryMatch(b, productCategoryId, categories)] ||
+        a.companyName.localeCompare(b.companyName);
+    });
+  const selectedSupplier = availableSuppliers.find((supplier) => supplier._id === form.supplier);
+  const selectedMatch = selectedSupplier
+    ? getSupplierCategoryMatch(selectedSupplier, productCategoryId, categories)
+    : '';
 
   function submit(event) {
     event.preventDefault();
@@ -67,13 +82,36 @@ export default function SupplierListingForm({
       <label className="field"><span>Supplier <i>*</i></span>
         <select autoFocus onChange={(event) => update('supplier', event.target.value)} value={form.supplier}>
           <option value="">Select a supplier</option>
-          {availableSuppliers.map((supplier) => (
-            <option key={supplier._id} value={supplier._id}>
-              {supplier.companyName}{supplier.isActive ? '' : ' (inactive)'}
-            </option>
-          ))}
+          {availableSuppliers.map((supplier) => {
+            const match = getSupplierCategoryMatch(supplier, productCategoryId, categories);
+            return (
+              <option key={supplier._id} value={supplier._id}>
+                {supplier.companyName}
+                {productCategoryId && match !== 'unavailable'
+                  ? ` · ${match === 'specific'
+                    ? 'specific category match'
+                    : match === 'broad' ? 'parent category match' : 'no category match'}`
+                  : ''}
+                {supplier.isActive ? '' : ' (inactive)'}
+              </option>
+            );
+          })}
         </select>
       </label>
+      {selectedSupplier && (
+        <div className="supplier-coverage-preview">
+          <strong>Supplier category coverage</strong>
+          <CategoryCoverageSummary
+            categories={categories}
+            categoryIds={selectedSupplier.categories}
+          />
+          {selectedMatch === 'none' && (
+            <p className="coverage-warning" role="status">
+              This supplier is not assigned to the product category. You can still add the listing if this is a valid exception.
+            </p>
+          )}
+        </div>
+      )}
       <div className="form-grid form-grid--two">
         <label className="field"><span>Supplier product code</span>
           <input onChange={(event) => update('supplierProductCode', event.target.value)} value={form.supplierProductCode} />

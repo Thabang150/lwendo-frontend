@@ -3,6 +3,8 @@ import { Plus, Trash2 } from 'lucide-react';
 import Button from '../ui/Button.jsx';
 import FormSection from '../ui/FormSection.jsx';
 import SupplierListingForm from './SupplierListingForm.jsx';
+import CategoryTreeSelector from '../categories/CategoryTreeSelector.jsx';
+import CategoryPath from '../categories/CategoryPath.jsx';
 
 function toSpecificationsText(value) {
   return value === undefined || value === null || value === ''
@@ -78,7 +80,9 @@ export default function ProductForm({
   if (listingEditor) {
     return (
       <SupplierListingForm
+        categories={categories}
         excludedSupplierIds={supplierListings.map((listing) => listing.supplier)}
+        productCategoryId={form.category}
         onCancel={() => setListingEditor(false)}
         onSubmit={saveListing}
         suppliers={suppliers}
@@ -97,12 +101,18 @@ export default function ProductForm({
           <label className="field"><span>SKU</span>
             <input onChange={(event) => update('sku', event.target.value)} value={form.sku} />
           </label>
-          <label className="field"><span>Category <i>*</i></span>
-            <select onChange={(event) => update('category', event.target.value)} required value={form.category}>
-              <option value="">Select a category</option>
-              {categories.map((category) => <option key={category._id} value={category._id}>{category.name}{category.isActive ? '' : ' (inactive)'}</option>)}
-            </select>
-          </label>
+          <CategoryTreeSelector
+            categories={categories}
+            label="Category"
+            onChange={(value) => update('category', value)}
+            required
+            value={form.category}
+          />
+          {form.category && (
+            <p className="field-hint field--full">
+              Selected category path: <strong><CategoryPath categoryId={form.category} categories={categories} /></strong>
+            </p>
+          )}
           <label className="field"><span>Base unit <i>*</i></span>
             <input onChange={(event) => update('baseUnit', event.target.value)} placeholder="e.g. each, kg, L" required value={form.baseUnit} />
           </label>

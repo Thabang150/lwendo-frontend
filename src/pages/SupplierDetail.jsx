@@ -3,6 +3,7 @@ import { ArrowLeft, Edit3, MapPin, Mail, Phone } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import PageHeader from '../components/layout/PageHeader.jsx';
 import SupplierForm from '../components/suppliers/SupplierForm.jsx';
+import CategoryCoverageSummary from '../components/suppliers/CategoryCoverageSummary.jsx';
 import Button from '../components/ui/Button.jsx';
 import Modal from '../components/ui/Modal.jsx';
 import { ErrorState, LoadingState } from '../components/ui/States.jsx';
@@ -96,12 +97,9 @@ export default function SupplierDetail() {
           {supplier.notes && <div className="profile-notes"><span>Notes</span><p>{supplier.notes}</p></div>}
         </section>
         <section className="panel">
-          <div className="panel__header"><div><h2>Categories</h2><p>{supplier.categories?.length || 0} assigned</p></div></div>
+          <div className="panel__header"><div><h2>Category coverage</h2><p>{supplier.categories?.length || 0} assigned category reference{supplier.categories?.length === 1 ? '' : 's'}</p></div></div>
           <div className="profile-chip-list">
-            {supplier.categories?.length ? supplier.categories.map((categoryId) => {
-              const found = categories.find((entry) => entry._id === getId(categoryId));
-              return <span className="profile-chip" key={getId(categoryId)}>{found?.name || 'Category unavailable'}</span>;
-            }) : <p className="items-empty">No categories assigned.</p>}
+            <CategoryCoverageSummary categoryIds={supplier.categories} categories={categories} />
           </div>
           <div className="panel__header panel__header--secondary"><div><h2>Contact persons</h2><p>{supplier.contacts?.length || 0} contacts</p></div></div>
           {supplier.contacts?.length ? supplier.contacts.map((contact, index) => (

@@ -281,6 +281,50 @@ a { color: inherit; text-decoration: none; }
 .mobile-scrim { display: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; clip-path: inset(50%); }
 
+.category-overview { margin-bottom: 15px; padding: 20px; }
+.status-badge--neutral { color: #64748b; background: #f0f3f7; }
+.category-overview h2 { margin: 15px 0 7px; color: #28354a; font: 700 16px 'Manrope', sans-serif; }
+.category-overview .field-hint { margin: 14px 0 0; }
+.coverage-selector { display: grid; gap: 9px; }
+.coverage-selector__toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; color: #778396; font-size: 10px; }
+.coverage-selector__toolbar > div { display: flex; flex-wrap: wrap; gap: 14px; }
+.coverage-group { overflow: hidden; border: 1px solid #e8ecf1; border-radius: 7px; background: #fff; }
+.coverage-group__parent { display: flex; align-items: center; gap: 7px; min-height: 47px; padding: 5px 12px; }
+.coverage-group__toggle { display: grid; width: 27px; height: 27px; flex: 0 0 auto; place-items: center; border: 0; border-radius: 5px; color: #748197; background: transparent; }
+.coverage-group__toggle:hover { background: #f1f5f9; }
+.coverage-group__parent .checkbox-field { flex: 1; }
+.coverage-group__parent .checkbox-field strong { color: #354258; font-size: 11px; font-weight: 600; }
+.coverage-group__parent .checkbox-field small { display: block; margin-top: 3px; color: #8994a4; font-size: 9px; }
+.coverage-group__children { display: grid; gap: 8px; padding: 11px 15px 13px 51px; border-top: 1px solid #eff1f4; background: #fbfcfe; }
+.coverage-group__children .checkbox-field { color: #536176; font-size: 10px; }
+.coverage-group__children input:disabled { opacity: .7; }
+.coverage-group__children small { color: #8792a2; font-size: 9px; }
+.coverage-selector__summary { display: flex; flex-direction: column; gap: 3px; padding-top: 4px; color: #354258; font-size: 10px; font-weight: 600; }
+.coverage-selector__summary span { color: #8994a4; font-size: 9px; font-weight: 400; }
+.coverage-selector__summary ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; padding: 0; list-style: none; }
+.coverage-selector__summary li { padding: 4px 7px; border-radius: 10px; color: #52657e; background: #f2f5f8; font-size: 9px; font-weight: 500; }
+.coverage-summary { display: grid; width: 100%; gap: 10px; }
+.coverage-summary__group { padding: 11px 12px; border: 1px solid #e9edf2; border-radius: 7px; background: #fff; }
+.coverage-summary__heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.coverage-summary__heading strong { color: #354258; font-size: 10px; font-weight: 600; }
+.coverage-badge { padding: 4px 7px; border-radius: 10px; color: #52657e; background: #eef3f8; font-size: 8px; font-weight: 600; }
+.coverage-badge--broad { color: #316aa7; background: #eaf3fc; }
+.coverage-summary__group p { margin: 7px 0 0; color: #7d8999; font-size: 9px; }
+.coverage-summary__group ul { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
+.coverage-summary__group li { padding: 4px 7px; border-radius: 10px; color: #52657e; background: #f2f5f8; font-size: 9px; }
+.supplier-coverage-preview { display: grid; gap: 8px; padding: 12px; border: 1px solid #e8ecf1; border-radius: 7px; background: #fbfcfe; }
+.supplier-coverage-preview > strong { color: #46546a; font-size: 10px; }
+.supplier-coverage-preview .coverage-summary { gap: 6px; }
+.supplier-coverage-preview .coverage-summary__group { padding: 8px; }
+.coverage-warning { margin: 0; padding: 9px 10px; border: 1px solid #f1dfb6; border-radius: 6px; color: #86601c; background: #fff9eb; font-size: 9px; line-height: 1.5; }
+.page-header .text-link { white-space: nowrap; }
+.row-actions .text-link { display: inline-flex; align-items: center; gap: 4px; }
+.product-category-path { color: #617087; font-size: 9px; }
+.supplier-category-path { display: block; margin: 3px 0; color: #617087; font-size: 9px; }
+.list-toolbar__controls > .field { min-width: 190px; }
+.list-toolbar__controls > .field select { min-width: 190px; }
+.profile-chip-list > .coverage-summary { flex: 1 1 100%; }
+
 @media (max-width: 1150px) {
   .main-content { padding-right: 26px; padding-left: 26px; }
   .topbar { padding-right: 26px; padding-left: 26px; }

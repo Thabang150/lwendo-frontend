@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import PageHeader from '../components/layout/PageHeader.jsx';
 import ProductForm from '../components/products/ProductForm.jsx';
 import SupplierListingForm from '../components/products/SupplierListingForm.jsx';
+import CategoryPath from '../components/categories/CategoryPath.jsx';
 import Button from '../components/ui/Button.jsx';
 import Modal from '../components/ui/Modal.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/States.jsx';
@@ -72,9 +73,6 @@ export default function ProductDetail() {
   if (error) return <ErrorState message={error} onRetry={retry} />;
   if (!product) return <ErrorState message="This product could not be found." onRetry={retry} />;
 
-  const categoryName = typeof product.category === 'object'
-    ? product.category?.name || 'Category unavailable'
-    : categories.find((entry) => entry._id === getId(product.category))?.name || 'Category unavailable';
   const selectedListing = modal.startsWith('edit-listing:')
     ? product.supplierListings?.find((listing) => listing._id === modal.slice('edit-listing:'.length))
     : null;
@@ -103,7 +101,7 @@ export default function ProductDetail() {
           <h2>{product.name}</h2>
           <p className="detail-description">{product.description || 'No description provided.'}</p>
           <div className="detail-meta">
-            <span>Category · {categoryName}</span>
+            <span>Category · <CategoryPath categoryId={product.category} categories={categories} /></span>
             <span>Base unit · {product.baseUnit}</span>
             {product.sku && <span>SKU · {product.sku}</span>}
             <span>Created {formatDate(product.createdAt)} · Updated {formatDate(product.updatedAt)}</span>
@@ -168,7 +166,9 @@ export default function ProductDetail() {
       {modal === 'add-listing' && (
         <Modal onClose={() => setModal('')} title="Add supplier listing">
           <SupplierListingForm
+            categories={categories}
             excludedSupplierIds={supplierIds}
+            productCategoryId={getId(product.category)}
             onCancel={() => setModal('')}
             onSubmit={(payload) => mutate(() => addSupplierListing(id, payload), 'Supplier listing added.')}
             suppliers={suppliers}
@@ -179,8 +179,10 @@ export default function ProductDetail() {
       {selectedListing && (
         <Modal onClose={() => setModal('')} title="Edit supplier listing">
           <SupplierListingForm
+            categories={categories}
             excludedSupplierIds={supplierIds.filter((supplierId) => supplierId !== getId(selectedListing.supplier))}
             listing={selectedListing}
+            productCategoryId={getId(product.category)}
             onCancel={() => setModal('')}
             onSubmit={(payload) => mutate(() => updateSupplierListing(id, selectedListing._id, payload), 'Supplier listing updated.')}
             suppliers={suppliers}
