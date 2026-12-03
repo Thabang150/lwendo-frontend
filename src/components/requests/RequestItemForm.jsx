@@ -15,6 +15,7 @@ function itemToFields(item) {
     quantity: item?.quantity ?? '',
     unit: item?.unit || '',
     category: getId(item?.category) || '',
+    product: getId(item?.product) || '',
     notes: item?.notes || '',
     specifications: entries.length ? entries.map(([key, value]) => ({ key, value: String(value) })) : [{ key: '', value: '' }],
   };
@@ -54,6 +55,7 @@ export default function RequestItemForm({
       quantity,
       unit: form.unit.trim(),
       category: form.category || null,
+      product: form.product || null,
       specifications: specs,
       notes: form.notes.trim(),
     });

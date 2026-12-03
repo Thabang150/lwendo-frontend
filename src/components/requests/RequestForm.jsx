@@ -14,6 +14,7 @@ function normalizeItem(item) {
     quantity: item?.quantity ?? '',
     unit: item?.unit || '',
     category: getId(item?.category) || '',
+    product: getId(item?.product) || '',
     notes: item?.notes || '',
     specifications: entries.length ? entries : [{ key: '', value: '' }],
   };
@@ -29,6 +30,7 @@ function itemToPayload(item) {
     quantity: Number(item.quantity),
     unit: item.unit.trim(),
     category: item.category || null,
+    product: item.product || null,
     specifications,
     notes: item.notes.trim(),
   };
