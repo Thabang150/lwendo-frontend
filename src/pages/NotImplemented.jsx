@@ -7,7 +7,6 @@ const modules = {
   suppliers: 'Suppliers',
   clients: 'Clients',
   projects: 'Projects',
-  rfqs: 'RFQs',
   quotations: 'Quotations',
   'purchase-orders': 'Purchase orders',
   deliveries: 'Deliveries',

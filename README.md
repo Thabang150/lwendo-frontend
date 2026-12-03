@@ -31,6 +31,20 @@ VITE_API_BASE_URL=http://localhost:5000/api/v1
 
 For a deployed backend, set this variable to its HTTPS API base URL, ending in `/api/v1`. Frontend environment variables are separate from backend environment variables; never place backend secrets in this project.
 
+## Staff access
+
+The application restores a staff session from an HTTP-only cookie when it
+loads. Staff accounts are created by an administrator; there is no public
+registration. The first administrator is bootstrapped from the backend with
+`npm run create-admin`. Login, logout, staff registration, and RFQ/email
+permission checks use the backend API. The browser never receives or sends the
+backend email shared secrets.
+
+For cross-origin production use, configure the backend with the exact deployed
+frontend origin in `CLIENT_URL` or `CLIENT_URLS`. The backend must use HTTPS and
+a private `SESSION_SECRET` so secure session cookies work between the Vercel
+frontend and Render backend.
+
 ## Project areas
 
 - `src/components/layout` — navigation and shared application shell
@@ -42,6 +56,7 @@ For a deployed backend, set this variable to its HTTPS API base URL, ending in `
 - `src/components/ui` — reusable buttons, dialogs, loading/error/empty states and notifications
 - `src/pages` — route-level screens
 - `src/services` — API configuration and backend endpoint modules
+- `src/context` — restored staff authentication state and permissions
 - `src/hooks` — request data loading and refresh
 - `src/utils` — shared formatting and category hierarchy helpers
 

@@ -2,6 +2,12 @@ const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/v1'
 ).replace(/\/+$/, '');
 
+let csrfToken = null;
+
+export function setCsrfToken(token) {
+  csrfToken = token || null;
+}
+
 export class ApiError extends Error {
   constructor(message, status) {
     super(message);
@@ -26,8 +32,12 @@ async function send(path, { method = 'GET', params, body, signal, headers } = {}
     response = await fetch(buildUrl(path, params), {
       method,
       signal,
+      credentials: 'include',
       headers: {
         ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(!['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase()) && csrfToken
+          ? { 'x-csrf-token': csrfToken }
+          : {}),
         ...headers,
       },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
@@ -83,6 +93,47 @@ export async function apiRequestWithMetadata(path, options = {}) {
     data: result?.data ?? result,
     pagination: result?.pagination ?? null,
     message: result?.message ?? '',
+  };
+}
+
+export async function apiDownload(path, options = {}) {
+  let response;
+  try {
+    response = await fetch(buildUrl(path, options.params), {
+      method: options.method || 'GET',
+      signal: options.signal,
+      credentials: 'include',
+      headers: {
+        ...(!['GET', 'HEAD', 'OPTIONS'].includes((options.method || 'GET').toUpperCase()) && csrfToken
+          ? { 'x-csrf-token': csrfToken }
+          : {}),
+        ...options.headers,
+      },
+    });
+  } catch (error) {
+    if (error.name === 'AbortError') throw error;
+    throw new ApiError(
+      'Unable to reach the procurement service. Check the API URL and backend availability.',
+    );
+  }
+
+  if (!response.ok) {
+    const text = await response.text();
+    let result = null;
+    try {
+      result = text ? JSON.parse(text) : null;
+    } catch {}
+    throw new ApiError(
+      result?.message || `The download failed (${response.status}).`,
+      response.status,
+    );
+  }
+
+  return {
+    blob: await response.blob(),
+    filename: response.headers
+      .get('content-disposition')
+      ?.match(/filename="?([^";]+)"?/i)?.[1] || 'download',
   };
 }
 

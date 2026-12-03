@@ -5,15 +5,19 @@ import {
   FileCheck2,
   FileText,
   FolderKanban,
+  Inbox,
+  MailCheck,
   LayoutDashboard,
   Package,
   Settings,
   Truck,
   Users,
   UserRound,
+  UserPlus,
   WalletCards,
 } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext.jsx';
 
 const links = [
   { label: 'Dashboard', to: '/', icon: LayoutDashboard },
@@ -23,7 +27,10 @@ const links = [
   { label: 'Suppliers', to: '/suppliers', icon: Users },
   { label: 'Clients', to: '/clients', icon: UserRound },
   { label: 'Projects', to: '/projects', icon: FolderKanban },
-  { label: 'RFQs', to: '/rfqs', icon: FileText },
+  { label: 'RFQs', to: '/rfqs', icon: FileText, permissions: ['rfq:view', 'rfq:manage'] },
+  { label: 'Email history', to: '/emails/history', icon: MailCheck, permission: 'inbox:view' },
+  { label: 'Supplier inbox', to: '/emails/inbox', icon: Inbox, permission: 'inbox:view' },
+  { label: 'Register staff', to: '/staff/register', icon: UserPlus, permission: 'staff:manage' },
   { label: 'Quotations', to: '/quotations', icon: FileCheck2 },
   { label: 'Purchase Orders', to: '/purchase-orders', icon: WalletCards },
   { label: 'Deliveries', to: '/deliveries', icon: Truck },
@@ -32,6 +39,13 @@ const links = [
 ];
 
 export default function Sidebar({ onNavigate }) {
+  const { hasPermission } = useAuth();
+  const visibleLinks = links.filter(({ permission, permissions }) =>
+    (!permission && !permissions) ||
+    (permission && hasPermission(permission)) ||
+    (permissions && permissions.some(hasPermission)),
+  );
+
   return (
     <aside className="sidebar">
       <div className="sidebar__brand">
@@ -44,7 +58,7 @@ export default function Sidebar({ onNavigate }) {
       </div>
       <nav aria-label="Main navigation" className="sidebar__nav">
         <span className="sidebar__label">WORKSPACE</span>
-        {links.map(({ label, to, icon: Icon }) => (
+        {visibleLinks.map(({ label, to, icon: Icon }) => (
           <NavLink
             className={({ isActive }) => `nav-link${isActive ? ' nav-link--active' : ''}`}
             end={to === '/'}
