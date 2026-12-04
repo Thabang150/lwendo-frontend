@@ -9,10 +9,11 @@ export function setCsrfToken(token) {
 }
 
 export class ApiError extends Error {
-  constructor(message, status) {
+  constructor(message, status, data) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.data = data;
   }
 }
 
@@ -68,6 +69,7 @@ async function send(path, { method = 'GET', params, body, signal, headers } = {}
     throw new ApiError(
       result?.message || `The request failed (${response.status}). Please try again.`,
       response.status,
+      result?.data,
     );
   }
 

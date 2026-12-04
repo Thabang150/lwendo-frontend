@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import PageHeader from '../components/layout/PageHeader.jsx';
 import Button from '../components/ui/Button.jsx';
 import Modal from '../components/ui/Modal.jsx';
+import RfqGenerationDiagnostics from '../components/RfqGenerationDiagnostics.js';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/States.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
 import { useResource } from '../hooks/useResource.js';
@@ -12,6 +13,7 @@ import { generateRfqs, getRfqs } from '../services/rfqService.js';
 import { formatDate } from '../utils/formatters.js';
 import { getId } from '../utils/entities.js';
 import { privilegedEmailMessage } from '../utils/privilegedEmail.js';
+import { getRfqGenerationDiagnostics } from '../utils/rfqGenerationDiagnostics.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 const statuses = ['draft', 'ready', 'sending', 'sent', 'partially_responded', 'responded', 'action_required', 'closed', 'cancelled'];
@@ -25,6 +27,7 @@ export default function Rfqs() {
   const [requestId, setRequestId] = useState('');
   const [deadline, setDeadline] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [generationDiagnostics, setGenerationDiagnostics] = useState([]);
   const notify = useToast();
   const { hasPermission } = useAuth();
   const canManageRfqs = hasPermission('rfq:manage');
@@ -42,6 +45,7 @@ export default function Rfqs() {
     event.preventDefault();
     if (!requestId) return;
     setSubmitting(true);
+    setGenerationDiagnostics([]);
     try {
       const result = await generateRfqs(requestId, deadline);
       notify(
@@ -52,6 +56,7 @@ export default function Rfqs() {
       setGenerateOpen(false);
       await rfqsResult.refresh();
     } catch (error) {
+      setGenerationDiagnostics(getRfqGenerationDiagnostics(error));
       notify(privilegedEmailMessage(error, 'RFQ generation'), 'error');
     } finally {
       setSubmitting(false);
@@ -143,6 +148,7 @@ export default function Rfqs() {
               <input type="datetime-local" value={deadline} onChange={(event) => setDeadline(event.target.value)} />
             </label>
             <p className="field-hint">Only requests with status <strong>Submitted</strong> are shown. Generation creates RFQ drafts and identifies unmatched items without sending email.</p>
+            <RfqGenerationDiagnostics items={generationDiagnostics} />
             <div className="form-actions">
               <Button variant="secondary" onClick={() => setGenerateOpen(false)}>Cancel</Button>
               <Button type="submit" disabled={submitting || !requestId}>{submitting ? 'Generating…' : 'Generate drafts'}</Button>
