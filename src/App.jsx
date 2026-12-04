@@ -26,6 +26,7 @@ export default function App() {
     <ToastProvider>
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/register-admin" element={<RegisterStaff bootstrap />} />
         <Route element={<RequireAuth><AppLayout /></RequireAuth>}>
           <Route index element={<Dashboard />} />
           <Route path="categories" element={<Categories />} />

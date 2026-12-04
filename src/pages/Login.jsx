@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Button from '../components/ui/Button.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
@@ -38,6 +38,9 @@ export default function Login() {
           <h1>Sign in</h1>
           <p>Use your Lwendo staff account to access procurement operations.</p>
         </div>
+        {location.state?.registrationComplete && (
+          <p className="auth-success" role="status">Administrator registered. Sign in with your new account.</p>
+        )}
         {(error || sessionError) && <p className="auth-error" role="alert">{error || sessionError}</p>}
         <label className="field">
           <span>Email address</span>
@@ -49,6 +52,7 @@ export default function Login() {
         </label>
         <Button type="submit" disabled={submitting}>{submitting ? 'Signing in…' : 'Sign in'}</Button>
         <p className="auth-card__hint">Need an account? Ask an administrator to create one.</p>
+        <Link className="auth-card__setup-link" to="/register-admin">First administrator setup</Link>
       </form>
     </main>
   );

@@ -34,11 +34,11 @@ For a deployed backend, set this variable to its HTTPS API base URL, ending in `
 ## Staff access
 
 The application restores a staff session from an HTTP-only cookie when it
-loads. Staff accounts are created by an administrator; there is no public
-registration. The first administrator is bootstrapped from the backend with
-`npm run create-admin`. Login, logout, staff registration, and RFQ/email
-permission checks use the backend API. The browser never receives or sends the
-backend email shared secrets.
+loads. The first administrator uses the one-time `/register-admin` page and a
+registration key configured only on the backend. After setup, only an
+authenticated administrator can register additional administrator accounts.
+The backend assigns permissions; the browser never chooses them or receives
+the bootstrap key or backend email shared secrets.
 
 For cross-origin production use, configure the backend with the exact deployed
 frontend origin in `CLIENT_URL` or `CLIENT_URLS`. The backend must use HTTPS and

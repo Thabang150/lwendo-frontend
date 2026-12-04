@@ -11,6 +11,10 @@ export function getSession() {
   return sessionRequest;
 }
 
+export function getBootstrapStatus() {
+  return api.get('/auth/bootstrap-status');
+}
+
 export function login(credentials) {
   return api.post('/auth/login', credentials);
 }
@@ -21,4 +25,8 @@ export function logout() {
 
 export function registerStaff(staff) {
   return api.post('/auth/register', staff);
+}
+
+export function registerBootstrapAdmin(staff) {
+  return api.post('/auth/register/bootstrap', staff);
 }

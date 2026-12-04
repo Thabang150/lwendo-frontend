@@ -366,6 +366,9 @@ a { color: inherit; text-decoration: none; }
 .auth-card .eyebrow { color: #3978c6; font-size: 9px; font-weight: 700; letter-spacing: .12em; }
 .auth-card__hint { text-align: center; }
 .auth-error { padding: 10px 12px; border: 1px solid #f0cdd0; border-radius: 6px; color: #a94f56 !important; background: #fff7f7; }
+.auth-success { padding: 10px 12px; border: 1px solid #bfe2d1; border-radius: 6px; color: #2e7657 !important; background: #f2fbf6; }
+.auth-card__setup-link { color: #3978c6; font-size: 11px; text-align: center; text-decoration: none; }
+.auth-card__setup-link:hover { text-decoration: underline; }
 .auth-notice { padding: 24px; }
 .auth-notice h1 { margin: 0 0 8px; color: #354258; font-size: 18px; }
 .auth-notice p { margin: 0; color: #7d8999; font-size: 11px; }
