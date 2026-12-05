@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Plus, Search } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import PageHeader from '../components/layout/PageHeader.jsx';
@@ -18,6 +18,11 @@ import { useAuth } from '../context/AuthContext.jsx';
 
 const statuses = ['draft', 'ready', 'sending', 'sent', 'partially_responded', 'responded', 'action_required', 'closed', 'cancelled'];
 
+function logRfqUi(event, fields = {}, level = 'info') {
+  const logger = console[level] || console.info;
+  logger(`[RFQ_UI] ${JSON.stringify({ event, ...fields })}`);
+}
+
 export default function Rfqs() {
   const rfqsResult = useResource(getRfqs);
   const requestsResult = useResource(getRequests);
@@ -31,9 +36,11 @@ export default function Rfqs() {
   const notify = useToast();
   const { hasPermission } = useAuth();
   const canManageRfqs = hasPermission('rfq:manage');
+  const pageLoadLogged = useRef(false);
 
   const rfqs = Array.isArray(rfqsResult.data) ? rfqsResult.data : [];
   const requests = Array.isArray(requestsResult.data) ? requestsResult.data : [];
+  const searchActive = Boolean(query.trim());
   const filtered = useMemo(() => rfqs.filter((rfq) => {
     const supplier = rfq.supplier?.companyName || rfq.supplier?.tradingName || '';
     const requestTitle = rfq.procurementRequest?.title || '';
@@ -41,9 +48,35 @@ export default function Rfqs() {
     return text.includes(query.trim().toLowerCase()) && (!status || rfq.status === status);
   }), [rfqs, query, status]);
 
+  useEffect(() => {
+    if (pageLoadLogged.current) return;
+    pageLoadLogged.current = true;
+    logRfqUi('RFQ_PAGE_LOADED');
+  }, []);
+
+  useEffect(() => {
+    logRfqUi('RFQ_LIST_RENDERED', {
+      rfqCountReturned: rfqs.length,
+      rfqCountRendered: filtered.length,
+      searchActive,
+      statusFilter: status || 'all',
+    });
+  }, [filtered.length, rfqs.length, searchActive, status]);
+
+  function openGenerateModal() {
+    logRfqUi('GENERATE_BUTTON_CLICKED', {
+      selectedProcurementRequestId: requestId || null,
+    });
+    setGenerationDiagnostics([]);
+    setGenerateOpen(true);
+  }
+
   async function generate(event) {
     event.preventDefault();
     if (!requestId) return;
+    logRfqUi('GENERATION_FORM_SUBMITTED', {
+      procurementRequestId: requestId,
+    });
     setSubmitting(true);
     setGenerationDiagnostics([]);
     try {
@@ -54,8 +87,33 @@ export default function Rfqs() {
           : `${result.rfqs?.length || 0} RFQ drafts generated.`,
       );
       setGenerateOpen(false);
-      await rfqsResult.refresh();
+      logRfqUi('RFQ_LIST_REFRESH_STARTED', {
+        procurementRequestId: requestId,
+      });
+      const refreshedRfqs = await rfqsResult.refresh();
+      logRfqUi('RFQ_LIST_REFRESH_COMPLETED', {
+        procurementRequestId: requestId,
+        success: Array.isArray(refreshedRfqs),
+        rfqCountReturned: Array.isArray(refreshedRfqs)
+          ? refreshedRfqs.length
+          : null,
+      });
     } catch (error) {
+      const level = Number.isInteger(error?.status) && error.status < 500
+        ? 'warn'
+        : 'error';
+      logRfqUi('GENERATION_UI_FAILED', {
+        procurementRequestId: requestId,
+        errorName: error?.causeName || error?.name || 'Error',
+        failureType: error?.name === 'AbortError'
+          ? 'aborted'
+          : Number.isInteger(error?.status)
+            ? 'http'
+            : 'network_or_client',
+        httpStatus: Number.isInteger(error?.status) ? error.status : null,
+        errorMessage: String(error?.message || 'RFQ generation failed').slice(0, 240),
+        responseBodyReceived: Boolean(error?.responseBodyReceived),
+      }, level);
       setGenerationDiagnostics(getRfqGenerationDiagnostics(error));
       notify(privilegedEmailMessage(error, 'RFQ generation'), 'error');
     } finally {
@@ -69,7 +127,7 @@ export default function Rfqs() {
   return (
     <>
       <PageHeader
-        action={canManageRfqs && <Button onClick={() => setGenerateOpen(true)}><Plus size={17} /> Generate RFQs</Button>}
+        action={canManageRfqs && <Button onClick={openGenerateModal}><Plus size={17} /> Generate RFQs</Button>}
         description="Generate supplier drafts from submitted procurement requests."
         title="RFQs"
       />
@@ -123,7 +181,7 @@ export default function Rfqs() {
           </div>
         ) : (
           <EmptyState
-            action={canManageRfqs && <Button onClick={() => setGenerateOpen(true)}><Plus size={16} /> Generate RFQs</Button>}
+            action={canManageRfqs && <Button onClick={openGenerateModal}><Plus size={16} /> Generate RFQs</Button>}
             description="Generate RFQ drafts from a submitted procurement request."
             title="No RFQs found"
           />
@@ -133,7 +191,17 @@ export default function Rfqs() {
         <Modal onClose={() => setGenerateOpen(false)} title="Generate RFQ drafts">
           <form className="form-stack" onSubmit={generate}>
             <label className="field"><span>Procurement request <i>*</i></span>
-              <select required value={requestId} onChange={(event) => setRequestId(event.target.value)}>
+              <select
+                required
+                value={requestId}
+                onChange={(event) => {
+                  const selectedRequestId = event.target.value;
+                  setRequestId(selectedRequestId);
+                  logRfqUi('PROCUREMENT_REQUEST_SELECTED', {
+                    procurementRequestId: selectedRequestId || null,
+                  });
+                }}
+              >
                 <option value="">Select a request</option>
                 {requests
                   .filter((request) => request.status === 'submitted')

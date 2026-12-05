@@ -1,15 +1,83 @@
-import { api } from './api.js';
+import { api, apiRequestWithMetadata } from './api.js';
 
 const path = '/rfqs';
 const idPath = (id) => `${path}/${encodeURIComponent(id)}`;
 
-export const generateRfqs = (procurementRequestId, responseDeadline) =>
-  api.post(`${path}/generate`, {
+function logRfqUi(event, fields = {}, level = 'info') {
+  const logger = console[level] || console.info;
+  logger(`[RFQ_UI] ${JSON.stringify({ event, ...fields })}`);
+}
+
+function getErrorDetails(error) {
+  return {
+    errorName: error?.causeName || error?.name || 'Error',
+    failureType: error?.name === 'AbortError'
+      ? 'aborted'
+      : Number.isInteger(error?.status)
+        ? 'http'
+        : 'network_or_client',
+    httpStatus: Number.isInteger(error?.status) ? error.status : null,
+    errorMessage: String(error?.message || 'RFQ request failed').slice(0, 240),
+    responseBodyReceived: Boolean(error?.responseBodyReceived),
+  };
+}
+
+export async function generateRfqs(procurementRequestId, responseDeadline) {
+  const body = {
     procurementRequestId,
     ...(responseDeadline ? { responseDeadline } : {}),
-  });
+  };
+  logRfqUi('GENERATION_REQUEST_STARTED', { procurementRequestId });
+  try {
+    const response = await apiRequestWithMetadata(`${path}/generate`, {
+      method: 'POST',
+      body,
+    });
+    const data = response.data || {};
+    logRfqUi('GENERATION_RESPONSE_RECEIVED', {
+      procurementRequestId,
+      httpStatus: response.status,
+      outcome: 'success',
+      rfqCount: Array.isArray(data.rfqs) ? data.rfqs.length : 0,
+      unmatchedItemCount: Array.isArray(data.unmatchedItems)
+        ? data.unmatchedItems.length
+        : 0,
+      alreadyGenerated: Boolean(data.alreadyGenerated),
+      responseBodyReceived: response.responseBodyReceived,
+    });
+    return data;
+  } catch (error) {
+    const level = Number.isInteger(error?.status) && error.status < 500
+      ? 'warn'
+      : 'error';
+    logRfqUi('GENERATION_REQUEST_FAILED', {
+      procurementRequestId,
+      ...getErrorDetails(error),
+    }, level);
+    throw error;
+  }
+}
 
-export const getRfqs = (params = {}) => api.get(path, params);
+export async function getRfqs(params = {}) {
+  logRfqUi('RFQ_LIST_REQUEST_STARTED');
+  try {
+    const response = await apiRequestWithMetadata(path, { params });
+    const rfqs = Array.isArray(response.data) ? response.data : [];
+    logRfqUi('RFQ_LIST_REQUEST_SUCCEEDED', {
+      httpStatus: response.status,
+      rfqCount: rfqs.length,
+      responseBodyReceived: response.responseBodyReceived,
+    });
+    return rfqs;
+  } catch (error) {
+    const level = Number.isInteger(error?.status) && error.status < 500
+      ? 'warn'
+      : 'error';
+    logRfqUi('RFQ_LIST_REQUEST_FAILED', getErrorDetails(error), level);
+    throw error;
+  }
+}
+
 export const getRfq = (id) => api.get(idPath(id));
 export const updateRfq = (id, body) => api.put(idPath(id), body);
 export const previewRfq = (id) => api.get(`${idPath(id)}/preview`);

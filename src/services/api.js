@@ -9,11 +9,19 @@ export function setCsrfToken(token) {
 }
 
 export class ApiError extends Error {
-  constructor(message, status, data) {
+  constructor(
+    message,
+    status,
+    data,
+    responseBodyReceived = Boolean(data),
+    causeName,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.data = data;
+    this.responseBodyReceived = responseBodyReceived;
+    this.causeName = causeName;
   }
 }
 
@@ -47,6 +55,10 @@ async function send(path, { method = 'GET', params, body, signal, headers } = {}
     if (error.name === 'AbortError') throw error;
     throw new ApiError(
       'Unable to reach the procurement service. Check the API URL and backend availability.',
+      undefined,
+      undefined,
+      false,
+      error.name,
     );
   }
 
@@ -60,6 +72,8 @@ async function send(path, { method = 'GET', params, body, signal, headers } = {}
         throw new ApiError(
           'The backend returned a non-JSON response. This API endpoint may not be deployed yet.',
           response.status,
+          undefined,
+          Boolean(text),
         );
       }
     }
@@ -70,31 +84,48 @@ async function send(path, { method = 'GET', params, body, signal, headers } = {}
       result?.message || `The request failed (${response.status}). Please try again.`,
       response.status,
       result?.data,
+      Boolean(text),
     );
   }
 
   if (result?.success === false) {
-    throw new ApiError(result.message || 'The request could not be completed.', response.status);
+    throw new ApiError(
+      result.message || 'The request could not be completed.',
+      response.status,
+      undefined,
+      Boolean(text),
+    );
   }
 
   if (result === null && response.status !== 204) {
-    throw new ApiError('The backend returned an empty response.');
+    throw new ApiError(
+      'The backend returned an empty response.',
+      response.status,
+      undefined,
+      Boolean(text),
+    );
   }
 
-  return result;
+  return {
+    result,
+    status: response.status,
+    responseBodyReceived: Boolean(text),
+  };
 }
 
 export async function apiRequest(path, options = {}) {
-  const result = await send(path, options);
+  const { result } = await send(path, options);
   return result?.data ?? result;
 }
 
 export async function apiRequestWithMetadata(path, options = {}) {
-  const result = await send(path, options);
+  const { result, status, responseBodyReceived } = await send(path, options);
   return {
     data: result?.data ?? result,
     pagination: result?.pagination ?? null,
     message: result?.message ?? '',
+    status,
+    responseBodyReceived,
   };
 }
 

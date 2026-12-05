@@ -10,9 +10,12 @@ export function useResource(loader, params = {}) {
     setLoading(true);
     setError('');
     try {
-      setData(await loader(JSON.parse(paramsKey)));
+      const loaded = await loader(JSON.parse(paramsKey));
+      setData(loaded);
+      return loaded;
     } catch (requestError) {
       setError(requestError.message || 'Unable to load this data.');
+      return undefined;
     } finally {
       setLoading(false);
     }
