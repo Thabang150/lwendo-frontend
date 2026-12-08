@@ -113,7 +113,7 @@ export default function InboundEmailDetail() {
                   <option value="unmatched">Mark unmatched / remove link</option>
                   {rfqs.map((rfq) => (
                     <option key={getId(rfq)} value={getId(rfq)}>
-                      {rfq.rfqNumber} · {rfq.supplier?.companyName || 'Supplier'}
+                      {rfq.rfqNumber} · Revision {rfq.revisionNumber || 1} · {rfq.supplier?.companyName || 'Supplier'}
                     </option>
                   ))}
                 </select>

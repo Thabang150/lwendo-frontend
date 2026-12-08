@@ -54,7 +54,7 @@ export default function EmailHistory() {
                     <tr key={getId(email)}>
                       <td><strong>{email.subject || '(No subject)'}</strong></td>
                       <td>{(email.intendedTo || email.to || []).join(', ') || '—'}</td>
-                      <td>{email.rfq?.rfqNumber || '—'}</td>
+                      <td>{email.rfq?.rfqNumber || '—'}{email.rfqRevisionNumber ? ` · Revision ${email.rfqRevisionNumber}` : ''}</td>
                       <td><span className="status-badge">{email.status}</span></td>
                       <td>{formatDate(email.sentAt || email.createdAt)}</td>
                       <td className="table-action">{email.rfq?._id ? <Link className="text-link" to={`/rfqs/${getId(email.rfq)}`}>View RFQ <ArrowUpRight size={15} /></Link> : '—'}</td>

@@ -164,13 +164,14 @@ export default function Rfqs() {
         ) : filtered.length ? (
           <div className="table-scroll">
             <table className="data-table">
-              <thead><tr><th>RFQ</th><th>Procurement request</th><th>Supplier</th><th>Status</th><th>Updated</th><th><span className="sr-only">Action</span></th></tr></thead>
+              <thead><tr><th>RFQ</th><th>Revision</th><th>Procurement request</th><th>Supplier</th><th>Status</th><th>Updated</th><th><span className="sr-only">Action</span></th></tr></thead>
               <tbody>
                 {filtered.map((rfq) => (
                   <tr key={getId(rfq)}>
                     <td><strong>{rfq.rfqNumber}</strong></td>
+                    <td>Revision {rfq.revisionNumber || 1}{rfq.isCurrent === false || rfq.revisionStatus === 'superseded' ? ' · Historical' : ' · Current'}</td>
                     <td>{rfq.procurementRequest?.title || 'Procurement request unavailable'}</td>
-                    <td>{rfq.supplier?.companyName || rfq.supplier?.tradingName || 'Supplier unavailable'}</td>
+                    <td>{rfq.supplierSnapshot?.companyName || rfq.supplierSnapshot?.tradingName || rfq.supplier?.companyName || rfq.supplier?.tradingName || 'Supplier unavailable'}</td>
                     <td><span className="status-badge">{rfq.status.replaceAll('_', ' ')}</span></td>
                     <td>{formatDate(rfq.updatedAt)}</td>
                     <td className="table-action"><Link className="text-link" to={`/rfqs/${getId(rfq)}`}>View <ArrowUpRight size={15} /></Link></td>

@@ -79,6 +79,13 @@ export async function getRfqs(params = {}) {
 }
 
 export const getRfq = (id) => api.get(idPath(id));
+export const getRfqRevisionHistory = (id) => api.get(`${idPath(id)}/revisions`);
+export const getSupplierRfqRevisions = (groupId, supplierId) =>
+  api.get(`${path}/groups/${encodeURIComponent(groupId)}/suppliers/${encodeURIComponent(supplierId)}/revisions`);
+export const getCurrentRfqRevision = (groupId, supplierId) =>
+  api.get(`${path}/groups/${encodeURIComponent(groupId)}/suppliers/${encodeURIComponent(supplierId)}/current`);
+export const requestRfqRevision = (id, reasonForRevision) =>
+  api.post(`${idPath(id)}/revisions`, { reasonForRevision });
 export const updateRfq = (id, body) => api.put(idPath(id), body);
 export const previewRfq = (id) => api.get(`${idPath(id)}/preview`);
 export const sendRfq = (id) => api.post(`${idPath(id)}/send`);
@@ -88,3 +95,13 @@ export const updateRfqStatus = (id, status) =>
   api.patch(`${idPath(id)}/status`, { status });
 export const getRfqMessages = (id) => api.get(`${idPath(id)}/messages`);
 export const getRfqResponses = (id) => api.get(`${idPath(id)}/responses`);
+export const getSupplierQuotes = (params = {}) => api.get('/quotations', params);
+export const createSupplierQuote = (body) => api.post('/quotations', body);
+export const updateSupplierQuote = (id, body) =>
+  api.patch(`/quotations/${encodeURIComponent(id)}`, body);
+export const changeSupplierQuoteStatus = (id, body) =>
+  api.patch(`/quotations/${encodeURIComponent(id)}/status`, body);
+export const amendSupplierQuote = (id, body) =>
+  api.post(`/quotations/${encodeURIComponent(id)}/amendments`, body);
+export const getSupplierQuoteComparison = (groupId) =>
+  api.get(`/quotations/groups/${encodeURIComponent(groupId)}/comparison`);

@@ -4,13 +4,16 @@ import { Link, useParams } from 'react-router-dom';
 import PageHeader from '../components/layout/PageHeader.jsx';
 import Button from '../components/ui/Button.jsx';
 import Modal from '../components/ui/Modal.jsx';
+import SupplierQuoteWorkspace from '../components/SupplierQuoteWorkspace.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/States.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
 import { useResource } from '../hooks/useResource.js';
 import {
   getRfq,
   getRfqMessages,
+  getRfqRevisionHistory,
   previewRfq,
+  requestRfqRevision,
   sendRfq,
   updateRfq,
   updateRfqStatus,
@@ -26,9 +29,11 @@ export default function RfqDetail() {
   const loadRfq = useCallback(({ id: rfqId }) => getRfq(rfqId), []);
   const loadPreview = useCallback(({ id: rfqId }) => previewRfq(rfqId), []);
   const loadMessages = useCallback(({ id: rfqId }) => getRfqMessages(rfqId), []);
+  const loadRevisions = useCallback(({ id: rfqId }) => getRfqRevisionHistory(rfqId), []);
   const rfqResult = useResource(loadRfq, { id });
   const previewResult = useResource(loadPreview, { id });
   const messagesResult = useResource(loadMessages, { id });
+  const revisionsResult = useResource(loadRevisions, { id });
   const [tab, setTab] = useState('preview');
   const [subject, setSubject] = useState('');
   const [html, setHtml] = useState('');
@@ -36,6 +41,8 @@ export default function RfqDetail() {
   const [deadline, setDeadline] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [sendConfirm, setSendConfirm] = useState(false);
+  const [revisionModal, setRevisionModal] = useState(false);
+  const [revisionReason, setRevisionReason] = useState('');
   const notify = useToast();
   const { hasPermission } = useAuth();
   const canManageRfqs = hasPermission('rfq:manage');
@@ -99,6 +106,26 @@ export default function RfqDetail() {
     }
   }
 
+  async function createRevision(event) {
+    event.preventDefault();
+    setSubmitting(true);
+    try {
+      await requestRfqRevision(id, revisionReason);
+      notify('Revision reconciliation completed. Any new revision is a draft and was not sent.');
+      setRevisionModal(false);
+      setRevisionReason('');
+      await Promise.all([
+        rfqResult.refresh(),
+        previewResult.refresh(),
+        revisionsResult.refresh(),
+      ]);
+    } catch (error) {
+      notify(privilegedEmailMessage(error, 'Creating the RFQ revision'), 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function openPdf() {
     const attachmentId = getId(rfq?.pdfAttachment);
     if (!attachmentId) {
@@ -134,21 +161,26 @@ export default function RfqDetail() {
     }
   }
 
-  if (rfqResult.loading || previewResult.loading || messagesResult.loading) {
+  if (rfqResult.loading || previewResult.loading || messagesResult.loading || revisionsResult.loading) {
     return <LoadingState label="Loading RFQ…" />;
   }
-  const error = rfqResult.error || previewResult.error || messagesResult.error;
+  const error = rfqResult.error || previewResult.error || messagesResult.error || revisionsResult.error;
   if (error) return <ErrorState message={error} onRetry={() => {
     rfqResult.refresh();
     previewResult.refresh();
     messagesResult.refresh();
+    revisionsResult.refresh();
   }} />;
   if (!rfq) return <ErrorState message="This RFQ could not be found." />;
 
   const preview = previewResult.data;
   const outgoing = messagesResult.data?.outgoing || [];
   const incoming = messagesResult.data?.incoming || [];
-  const editable = canManageRfqs && ['draft', 'ready'].includes(rfq.status);
+  const isCurrentRevision = rfq.isCurrent !== false && rfq.revisionStatus !== 'superseded';
+  const editable = canManageRfqs && isCurrentRevision && ['draft', 'ready'].includes(rfq.status);
+  const revisions = Array.isArray(revisionsResult.data) ? revisionsResult.data : [];
+  const canRequestRevision = canManageRfqs && isCurrentRevision &&
+    ['sent', 'partially_responded', 'responded', 'action_required'].includes(rfq.status);
 
   return (
     <>
@@ -156,17 +188,42 @@ export default function RfqDetail() {
         action={<div className="detail-actions">
           <Button onClick={openPdf} variant="secondary"><Download size={16} /> PDF preview</Button>
           {canManageRfqs && <Button disabled={!editable || submitting} onClick={() => { syncDraft(); setTab('composer'); }} variant="secondary">Edit draft</Button>}
-          {canSendEmail && <Button disabled={!['draft', 'ready'].includes(rfq.status) || !rfq.emailSubject || !rfq.emailHtml || submitting} onClick={() => setSendConfirm(true)}><Send size={16} /> Send RFQ</Button>}
+          {canManageRfqs && canRequestRevision && <Button disabled={submitting} onClick={() => setRevisionModal(true)} variant="secondary">Create revision</Button>}
+          {canSendEmail && <Button disabled={!isCurrentRevision || !['draft', 'ready'].includes(rfq.status) || !rfq.emailSubject || !rfq.emailHtml || submitting} onClick={() => setSendConfirm(true)}><Send size={16} /> Send RFQ</Button>}
         </div>}
         description={<Link className="back-link" to="/rfqs"><ArrowLeft size={15} /> RFQ list</Link>}
         title={rfq.rfqNumber}
       />
       <section className="panel rfq-summary">
-        <div><span>Supplier</span><strong>{rfq.supplier?.companyName || 'Supplier unavailable'}</strong></div>
+        <div><span>Supplier</span><strong>{rfq.supplierSnapshot?.companyName || rfq.supplierSnapshot?.tradingName || rfq.supplier?.companyName || 'Supplier unavailable'}</strong></div>
         <div><span>Request</span><strong>{rfq.procurementRequest?.title || 'Unavailable'}</strong></div>
         <div><span>Status</span><strong>{rfq.status.replaceAll('_', ' ')}</strong></div>
+        <div><span>Revision</span><strong>Revision {rfq.revisionNumber || 1} · {isCurrentRevision ? 'Current' : 'Historical'}</strong></div>
+        <div><span>Supplier selection</span><strong>{rfq.supplierSelectionStatus === 'unselected' ? 'No longer selected' : 'Selected'}</strong></div>
         <div><span>Response deadline</span><strong>{formatDate(rfq.responseDeadline)}</strong></div>
       </section>
+      <section className="panel">
+        <div className="panel__header"><div><h2>Revision history</h2><p>Supplier-facing RFQ versions; historical snapshots remain read-only.</p></div></div>
+        <div className="email-record-list">
+          {revisions.map((revision) => (
+            <Link
+              className="email-record email-record--link"
+              key={getId(revision)}
+              to={`/rfqs/${getId(revision)}`}
+            >
+              <strong>Revision {revision.revisionNumber || 1} · {revision.rfqNumber}</strong>
+              <span>{revision.isCurrent === false || revision.revisionStatus === 'superseded' ? 'Historical / superseded' : 'Current'} · {revision.status.replaceAll('_', ' ')}</span>
+              {revision.reasonForRevision && <small>{revision.reasonForRevision}</small>}
+            </Link>
+          ))}
+        </div>
+      </section>
+      <SupplierQuoteWorkspace
+        canManage={canManageRfqs}
+        canViewInbox={canViewInbox}
+        incoming={incoming}
+        rfq={rfq}
+      />
       <div className="tab-list" role="tablist">
         {[
           ['preview', 'Preview'],
@@ -264,12 +321,26 @@ export default function RfqDetail() {
       )}
       {canManageRfqs && rfq.status === 'action_required' && (
         <div className="form-actions">
-          <Button variant="secondary" disabled={submitting} onClick={() => changeStatus('ready')}>Approve retry</Button>
-          <Button variant="danger" disabled={submitting} onClick={() => changeStatus('cancelled')}>Cancel RFQ</Button>
+          {isCurrentRevision && <Button variant="secondary" disabled={submitting} onClick={() => changeStatus('ready')}>Approve retry</Button>}
+          {isCurrentRevision && <Button variant="danger" disabled={submitting} onClick={() => changeStatus('cancelled')}>Cancel RFQ</Button>}
         </div>
       )}
-      {canManageRfqs && ['draft', 'ready', 'sent', 'partially_responded', 'responded', 'action_required'].includes(rfq.status) && (
+      {canManageRfqs && isCurrentRevision && ['draft', 'ready', 'sent', 'partially_responded', 'responded', 'action_required'].includes(rfq.status) && (
         <div className="form-actions"><Button variant="secondary" disabled={submitting} onClick={() => changeStatus('closed')}>Close RFQ</Button></div>
+      )}
+      {revisionModal && (
+        <Modal onClose={() => setRevisionModal(false)} title="Reconcile RFQ revision">
+          <form className="form-stack" onSubmit={createRevision}>
+            <p>Reconcile this supplier’s RFQ against the latest Procurement Request. A changed snapshot will create a new draft; it will not be sent.</p>
+            <label className="field"><span>Reason for revision <i>*</i></span>
+              <textarea required minLength="3" maxLength="500" rows="3" value={revisionReason} onChange={(event) => setRevisionReason(event.target.value)} />
+            </label>
+            <div className="form-actions">
+              <Button variant="secondary" onClick={() => setRevisionModal(false)}>Cancel</Button>
+              <Button type="submit" disabled={submitting || revisionReason.trim().length < 3}>{submitting ? 'Reconciling…' : 'Reconcile'}</Button>
+            </div>
+          </form>
+        </Modal>
       )}
     </>
   );
