@@ -113,6 +113,11 @@ export default function Rfqs() {
         httpStatus: Number.isInteger(error?.status) ? error.status : null,
         errorMessage: String(error?.message || 'RFQ generation failed').slice(0, 240),
         responseBodyReceived: Boolean(error?.responseBodyReceived),
+        correlationId: error?.diagnostics?.correlationId || error?.headers?.correlationId,
+        stage: error?.diagnostics?.stage || error?.headers?.stage,
+        missingIndexes: error?.diagnostics?.missingIndexes,
+        configuration: error?.diagnostics?.configuration,
+        errorCode: error?.diagnostics?.errorCode,
       }, level);
       setGenerationDiagnostics(getRfqGenerationDiagnostics(error));
       notify(privilegedEmailMessage(error, 'RFQ generation'), 'error');

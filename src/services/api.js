@@ -15,6 +15,8 @@ export class ApiError extends Error {
     data,
     responseBodyReceived = Boolean(data),
     causeName,
+    diagnostics,
+    headers,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -22,7 +24,20 @@ export class ApiError extends Error {
     this.data = data;
     this.responseBodyReceived = responseBodyReceived;
     this.causeName = causeName;
+    this.diagnostics = diagnostics;
+    this.headers = headers;
   }
+}
+
+function logApiRequest(method, path, url, phase, fields = {}) {
+  const logger = console.info;
+  logger(`[RFQ_API] ${JSON.stringify({
+    event: phase,
+    method,
+    path,
+    url,
+    ...fields,
+  })}`);
 }
 
 function buildUrl(path, params) {
@@ -36,10 +51,13 @@ function buildUrl(path, params) {
 }
 
 async function send(path, { method = 'GET', params, body, signal, headers } = {}) {
+  const methodName = (method || 'GET').toUpperCase();
+  const url = buildUrl(path, params);
+  logApiRequest(methodName, path, url, 'REQUEST_STARTED');
   let response;
   try {
-    response = await fetch(buildUrl(path, params), {
-      method,
+    response = await fetch(url, {
+      method: methodName,
       signal,
       credentials: 'include',
       headers: {
@@ -52,6 +70,9 @@ async function send(path, { method = 'GET', params, body, signal, headers } = {}
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
   } catch (error) {
+    logApiRequest(methodName, path, url, 'NETWORK_FAILURE', {
+      errorName: error.name,
+    });
     if (error.name === 'AbortError') throw error;
     throw new ApiError(
       'Unable to reach the procurement service. Check the API URL and backend availability.',
@@ -63,6 +84,17 @@ async function send(path, { method = 'GET', params, body, signal, headers } = {}
   }
 
   const text = await response.text();
+  const responseHeaders = {
+    correlationId: response.headers.get('x-lwendo-rfq-correlation-id'),
+    stage: response.headers.get('x-lwendo-rfq-stage'),
+  };
+  logApiRequest(methodName, path, url, 'RESPONSE_RECEIVED', {
+    httpStatus: response.status,
+    ok: response.ok,
+    responseBodyBytes: text.length,
+    correlationId: responseHeaders.correlationId,
+    stage: responseHeaders.stage,
+  });
   let result = null;
   if (text) {
     try {
@@ -80,11 +112,21 @@ async function send(path, { method = 'GET', params, body, signal, headers } = {}
   }
 
   if (!response.ok) {
+    logApiRequest(methodName, path, url, 'HTTP_ERROR_RETURNED', {
+      httpStatus: response.status,
+      backendMessage: result?.message,
+      backendStage: result?.diagnostics?.stage,
+      missingIndexes: result?.diagnostics?.missingIndexes,
+      configuration: result?.diagnostics?.configuration,
+    });
     throw new ApiError(
       result?.message || `The request failed (${response.status}). Please try again.`,
       response.status,
       result?.data,
       Boolean(text),
+      undefined,
+      result?.diagnostics,
+      responseHeaders,
     );
   }
 
@@ -92,8 +134,11 @@ async function send(path, { method = 'GET', params, body, signal, headers } = {}
     throw new ApiError(
       result.message || 'The request could not be completed.',
       response.status,
-      undefined,
+      result?.data,
       Boolean(text),
+      undefined,
+      result?.diagnostics,
+      responseHeaders,
     );
   }
 
