@@ -38,11 +38,18 @@ export const getResearchRun = (runId) =>
 export const getResearchCategories = (runId) =>
   withSessionError(api.get(`${runPath(runId)}/categories`));
 
-export const createResearchCategoryJobs = (runId, categoryKeys, retry = false) =>
+export const createResearchCategoryJobs = (runId, categoryKeys, retry = false, refresh = false) =>
   withSessionError(api.post(`${runPath(runId)}/research-jobs`, {
     categoryKeys,
     retry,
+    refresh,
   }));
+
+export const createResearchItemJob = (runId, itemId) =>
+  withSessionError(api.post(`${itemPath(runId, itemId)}/research`, {}));
+
+export const decideResearchRecommendation = (runId, itemId, payload) =>
+  withSessionError(api.put(`${itemPath(runId, itemId)}/recommendation`, payload));
 
 export const pauseResearchCategoryJob = (runId, jobId) =>
   withSessionError(api.post(
@@ -73,6 +80,18 @@ export const getResearchCandidates = (runId, itemId) =>
 
 export const createResearchCandidate = (runId, itemId, payload) =>
   withSessionError(api.post(`${itemPath(runId, itemId)}/candidates`, payload));
+
+export const updateResearchCandidate = (runId, candidateId, payload) =>
+  withSessionError(api.patch(
+    `${runPath(runId)}/candidates/${id(candidateId)}`,
+    payload,
+  ));
+
+export const submitCandidateAssessments = (runId, candidateId, payload) =>
+  withSessionError(api.put(
+    `${runPath(runId)}/candidates/${id(candidateId)}/assessments`,
+    payload,
+  ));
 
 export const getCandidatePrices = (runId, candidateId) =>
   withSessionError(api.get(`${runPath(runId)}/candidates/${id(candidateId)}/prices`));

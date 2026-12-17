@@ -219,22 +219,24 @@ export default function ProductResearchRun() {
     return () => window.clearInterval(timer);
   }, [categoryResource.refresh, hasRunningCategoryJobs, workspace.refresh]);
 
-  async function startCategoryJobs(categoryKeys, retry = false) {
+  async function startCategoryJobs(categoryKeys, retry = false, refresh = false) {
     if (!categoryKeys.length || categoryAction) return;
-    setCategoryAction(retry ? 'retry' : 'start');
+    setCategoryAction(refresh ? 'refresh' : retry ? 'retry' : 'start');
     setCategoryError('');
     const outcomes = [];
     try {
       for (let index = 0; index < categoryKeys.length; index += maximumCategoryJobBatch) {
         const batch = categoryKeys.slice(index, index + maximumCategoryJobBatch);
-        const response = await createResearchCategoryJobs(runId, batch, retry);
+        const response = await createResearchCategoryJobs(runId, batch, retry, refresh);
         outcomes.push(...(response.outcomes || []));
       }
       const created = outcomes.filter((entry) => entry.outcome === 'created').length;
       const existing = outcomes.filter((entry) => entry.outcome === 'already_active').length;
       const skipped = outcomes.filter((entry) => entry.outcome === 'no_eligible_items').length;
       notify(
-        `${created} category job${created === 1 ? '' : 's'} queued` +
+        `${created} category job${created === 1 ? '' : 's'} ${
+          refresh ? 're-queued for a fresh search' : 'queued'
+        }` +
         `${existing ? `; ${existing} already active` : ''}` +
         `${skipped ? `; ${skipped} had no eligible items` : ''}.`,
       );
@@ -484,6 +486,14 @@ export default function ProductResearchRun() {
                       Retry selected ({selectedCategoryKeys.size})
                     </Button>
                     <Button
+                      disabled={!canStartCategoryJobs || categoryAction !== '' || selectedCategoryKeys.size === 0}
+                      onClick={() => startCategoryJobs([...selectedCategoryKeys], false, true)}
+                      size="small"
+                      variant="secondary"
+                    >
+                      Re-run selected ({selectedCategoryKeys.size})
+                    </Button>
+                    <Button
                       disabled={!canStartCategoryJobs || categoryAction !== '' || !categories.some((category) => category.counts.pending > 0)}
                       onClick={() => startCategoryJobs(
                         categories
@@ -494,6 +504,18 @@ export default function ProductResearchRun() {
                       variant="secondary"
                     >
                       Start entire catalogue
+                    </Button>
+                    <Button
+                      disabled={!canStartCategoryJobs || categoryAction !== '' || categories.length === 0}
+                      onClick={() => startCategoryJobs(
+                        categories.map((category) => category.categoryKey),
+                        false,
+                        true,
+                      )}
+                      size="small"
+                      variant="secondary"
+                    >
+                      Re-run entire catalogue
                     </Button>
                     <Button
                       disabled={!canStartCategoryJobs || categoryAction !== '' || !categories.some((category) =>
@@ -617,6 +639,16 @@ export default function ProductResearchRun() {
                               size="small"
                             >
                               Start category
+                            </Button>
+                          )}
+                          {!job && category.totalItemCount > 0 && (
+                            <Button
+                              disabled={!canStartCategoryJobs || categoryAction !== ''}
+                              onClick={() => startCategoryJobs([category.categoryKey], false, true)}
+                              size="small"
+                              variant="secondary"
+                            >
+                              Re-run category
                             </Button>
                           )}
                           {!job && (category.counts.itemsRequiringAttention > 0 ||

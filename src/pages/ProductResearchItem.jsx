@@ -5,6 +5,7 @@ import {
   ClipboardCheck,
   FileSpreadsheet,
   Plus,
+  RefreshCw,
   Trash2,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -12,6 +13,9 @@ import PageHeader from '../components/layout/PageHeader.jsx';
 import SpecificationRequirementsEditor from '../components/productResearch/SpecificationRequirementsEditor.jsx';
 import ProductSearchLinks from '../components/productResearch/ProductSearchLinks.jsx';
 import ResearchCandidateCapture from '../components/productResearch/ResearchCandidateCapture.jsx';
+import ResearchCandidateCorrectionForm from '../components/productResearch/ResearchCandidateCorrectionForm.jsx';
+import ResearchCandidateEvidenceEditor from '../components/productResearch/ResearchCandidateEvidenceEditor.jsx';
+import ResearchCandidatePriceForm from '../components/productResearch/ResearchCandidatePriceForm.jsx';
 import Button from '../components/ui/Button.jsx';
 import Modal from '../components/ui/Modal.jsx';
 import { ErrorState, LoadingState } from '../components/ui/States.jsx';
@@ -23,6 +27,8 @@ import {
   getResearchItemSearchAttempts,
   getResearchCandidates,
   getCandidatePrices,
+  createResearchItemJob,
+  decideResearchRecommendation,
   getSpecificationRequirements,
   deleteResearchItem,
   updateSpecificationRequirements,
@@ -187,6 +193,12 @@ export default function ProductResearchItem() {
   const [captureOpen, setCaptureOpen] = useState(false);
   const [captureQuery, setCaptureQuery] = useState('');
   const [candidateFeedback, setCandidateFeedback] = useState(null);
+  const [researchingAgain, setResearchingAgain] = useState(false);
+  const [recommendationAction, setRecommendationAction] = useState('accept');
+  const [recommendationCandidateId, setRecommendationCandidateId] = useState('');
+  const [recommendationNotes, setRecommendationNotes] = useState('');
+  const [savingRecommendation, setSavingRecommendation] = useState(false);
+  const [recommendationError, setRecommendationError] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
   const notify = useToast();
@@ -195,6 +207,10 @@ export default function ProductResearchItem() {
   const searchDiscovery = itemResult.data?.searchDiscovery;
   const searchAttempts = itemResult.data?.searchAttempts || [];
   const candidates = itemResult.data?.candidates || [];
+  const recommendation = item?.researchRecommendation || { status: 'no_candidate' };
+  const candidateById = useMemo(() => new Map(
+    candidates.map((candidate) => [String(candidate._id), candidate]),
+  ), [candidates]);
   const sourceCells = (item?.originalSourceRow?.cells || []).map((cell) => ({
     ...cell,
     cellRange: item.sourceLocation?.rowNumber
@@ -216,6 +232,60 @@ export default function ProductResearchItem() {
   useEffect(() => {
     if (itemResult.data) setRequirements(itemResult.data.requirements);
   }, [itemResult.data]);
+
+  useEffect(() => {
+    if (!['queued', 'researching'].includes(item?.researchStatus)) return undefined;
+    const timer = window.setInterval(() => {
+      void itemResult.refresh();
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [item?.researchStatus, itemResult.refresh]);
+
+  useEffect(() => {
+    if (recommendation.recommendedCandidateId) {
+      setRecommendationCandidateId(String(recommendation.recommendedCandidateId));
+    }
+  }, [recommendation.recommendedCandidateId]);
+
+  async function rerunResearch() {
+    setResearchingAgain(true);
+    setError('');
+    try {
+      const result = await createResearchItemJob(runId, itemId);
+      notify(result.outcome === 'already_active'
+        ? 'This item is already being researched.'
+        : 'Item research was queued. The page will refresh as persisted progress changes.');
+      await itemResult.refresh();
+    } catch (researchError) {
+      setError(researchError.message || 'Research could not be queued for this item.');
+    } finally {
+      setResearchingAgain(false);
+    }
+  }
+
+  async function saveRecommendationDecision(event) {
+    event.preventDefault();
+    setSavingRecommendation(true);
+    setRecommendationError('');
+    try {
+      await decideResearchRecommendation(runId, itemId, {
+        decision: recommendationAction,
+        ...(recommendationAction !== 'reject' && recommendationCandidateId
+          ? { candidateId: recommendationCandidateId }
+          : {}),
+        notes: recommendationNotes,
+      });
+      notify('Recommendation decision saved; no candidate was approved and no order was placed.');
+      setRecommendationNotes('');
+      await itemResult.refresh();
+    } catch (decisionError) {
+      setRecommendationError(
+        decisionError.message || 'Recommendation decision could not be saved.',
+      );
+    } finally {
+      setSavingRecommendation(false);
+    }
+  }
 
   const verificationReady = useMemo(
     () => requirements.length > 0 && requirements.every((requirement) =>
@@ -327,6 +397,13 @@ export default function ProductResearchItem() {
             </span>
             <Button onClick={() => setConfirmDelete(true)} variant="danger">
               <Trash2 size={15} /> Delete item
+            </Button>
+            <Button
+              disabled={researchingAgain || item.researchStatus === 'researching' || item.researchStatus === 'queued'}
+              onClick={rerunResearch}
+              variant="secondary"
+            >
+              <RefreshCw size={15} /> {researchingAgain ? 'Queueing…' : 'Research again'}
             </Button>
           </div>
         )}
@@ -577,6 +654,173 @@ export default function ProductResearchItem() {
         )}
       </section>
 
+      <section className="panel research-recommendation-panel">
+        <div className="panel__header">
+          <div>
+            <h2>Recommendation and comparable prices</h2>
+            <p>
+              Exact recommendations use the authoritative evidence completeness check.
+              Provisional coverage scores are not match or approval decisions.
+            </p>
+          </div>
+          <span className={`research-extraction-status research-extraction-status--${
+            recommendation.status === 'exact_match' ? 'verified' : 'pending'
+          }`}>
+            {formatCatalogueType(recommendation.status || 'no_candidate')}
+          </span>
+        </div>
+        {recommendation.recommendedCandidateId &&
+          candidateById.get(String(recommendation.recommendedCandidateId)) && (
+            <p className="research-recommendation-highlight">
+              Suggested: <strong>
+                {candidateById.get(String(recommendation.recommendedCandidateId)).productTitle}
+              </strong>
+              {' · '}{recommendation.matchedMandatoryRequirementCount || 0}/
+              {recommendation.mandatoryRequirementCount || 0} mandatory specifications evidenced
+              {' · '}{recommendation.evidenceScore || 0}% evidence coverage
+            </p>
+          )}
+        {recommendation.rationale && (
+          <p className="research-phase-note">{recommendation.rationale}</p>
+        )}
+        {recommendation.candidateAssessments?.length > 0 && (
+          <details className="research-candidate-edit-disclosure">
+            <summary>Transparent assessment factors</summary>
+            <div className="research-candidate-prices">
+              {recommendation.candidateAssessments.map((assessment) => (
+                <div key={assessment.candidateId}>
+                  <span>
+                    <strong>
+                      {candidateById.get(assessment.candidateId)?.productTitle ||
+                        'Research candidate'}
+                    </strong>
+                    {' · '}{formatCatalogueType(assessment.qualification)}
+                    {' · '}{assessment.matchedMandatoryRequirementCount}/
+                    {assessment.mandatoryRequirementCount} mandatory requirements evidenced
+                    {' · '}{assessment.evidenceCoveragePercent}% evidence coverage
+                    {' · '}{assessment.supportedRequirementCount} requirement(s) with cited evidence
+                    {' · freshness '}{formatCatalogueType(assessment.sourceFreshness)}
+                    {assessment.sourceHostMatchesSupplierWebsite
+                      ? ' · source host matches supplied supplier website'
+                      : ''}
+                    {assessment.supplierRecordLinked ? ' · linked Supplier record' : ''}
+                    {' · source identity not independently verified'}
+                  </span>
+                  <span>
+                    {assessment.evidenceSourceUrl
+                      ? <a
+                        href={assessment.evidenceSourceUrl}
+                        rel="noreferrer noopener"
+                        target="_blank"
+                      >
+                        Source {assessment.evidenceSourceHost
+                          ? `(${assessment.evidenceSourceHost})`
+                          : ''}
+                      </a>
+                      : 'No inspected source page'}
+                    {' · '}
+                    {assessment.priceEligible
+                      ? 'Eligible for exact-match-only price comparison'
+                      : 'Excluded from price ranking'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
+        {recommendation.priceWinners?.length > 0 && (
+          <div className="research-candidate-prices">
+            <strong>Lowest comparable exact-match prices by currency and unit</strong>
+            {recommendation.priceWinners.map((price) => (
+              <div key={`${price.comparisonGroup}-${price.candidateId}`}>
+                <span>
+                  {candidateById.get(price.candidateId)?.productTitle || 'Exact-match candidate'}
+                  {' · '}{price.currency} {Number(price.extendedCost).toFixed(2)}
+                  {' for '}{price.quantity} {price.unit}
+                  {' · checked '}{formatDate(price.checkedAt)}
+                </span>
+                <span>Rank 1 · delivery treatment known</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {recommendation.priceRankings?.length > 0 && (
+          <div className="research-candidate-prices">
+            <strong>Comparable price rankings (exact matches only)</strong>
+            {recommendation.priceRankings.map((price) => (
+              <div key={`${price.priceId}-${price.rank}`}>
+                <span>
+                  {candidateById.get(price.candidateId)?.productTitle || 'Exact-match candidate'}
+                  {' · '}{price.currency} {Number(price.extendedCost).toFixed(2)}
+                  {' · rank '}{price.rank} within {price.comparisonGroup}
+                </span>
+                <span>Checked {formatDate(price.checkedAt)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {recommendation.manualDecision && (
+          <p className="field-hint">
+            Staff decision: {formatCatalogueType(recommendation.manualDecision.decision)}
+            {recommendation.manualDecisionStale ? ' · specifications changed since this decision' : ''}
+            {recommendation.manualDecision.notes ? ` · ${recommendation.manualDecision.notes}` : ''}
+          </p>
+        )}
+        {candidates.length > 0 && (
+          <form className="research-recommendation-decision" onSubmit={saveRecommendationDecision}>
+            <label className="field">
+              <span>Candidate choice</span>
+              <select
+                onChange={(event) => setRecommendationCandidateId(event.target.value)}
+                value={recommendationCandidateId}
+              >
+                <option value="">Select a candidate</option>
+                {candidates.map((candidate) => (
+                  <option key={candidate._id} value={candidate._id}>
+                    {candidate.productTitle} · {getCandidateQualificationStatus(candidate).label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Decision</span>
+              <select
+                onChange={(event) => setRecommendationAction(event.target.value)}
+                value={recommendationAction}
+              >
+                <option value="accept">Accept selected suggestion</option>
+                <option value="change">Change to selected candidate</option>
+                <option value="override">Override recommendation</option>
+                <option value="reject">Reject recommendation</option>
+              </select>
+            </label>
+            <label className="field research-recommendation-decision__notes">
+              <span>Decision notes *</span>
+              <textarea
+                onChange={(event) => setRecommendationNotes(event.target.value)}
+                required
+                rows="2"
+                value={recommendationNotes}
+              />
+            </label>
+            {recommendationError && <p className="form-error" role="alert">{recommendationError}</p>}
+            <Button
+              disabled={savingRecommendation || (
+                recommendationAction !== 'reject' && !recommendationCandidateId
+              )}
+              type="submit"
+              variant="secondary"
+            >
+              {savingRecommendation ? 'Saving decision…' : 'Save staff decision'}
+            </Button>
+            <p className="field-hint">
+              This records a research decision only. Exact-match approval remains a separate
+              human review; provisional selections can never enter price rankings.
+            </p>
+          </form>
+        )}
+      </section>
+
       <section className="panel research-discovery-panel">
         <div className="panel__header">
           <div>
@@ -683,6 +927,41 @@ export default function ProductResearchItem() {
                 {candidate.productDescription && (
                   <p className="research-candidate-description">{candidate.productDescription}</p>
                 )}
+                <div className="research-page-inspection">
+                  <strong>Product-page inspection:</strong>{' '}
+                  {formatCatalogueType(candidate.pageInspection?.status || 'not_attempted')}
+                  {candidate.pageInspection?.inspectedAt &&
+                    ` · ${formatDate(candidate.pageInspection.inspectedAt)}`}
+                  {candidate.pageInspection?.errorMessage && (
+                    <small role="status">{candidate.pageInspection.errorMessage}</small>
+                  )}
+                  {candidate.pageInspection?.extractedSpecifications?.length > 0 && (
+                    <ul>
+                      {candidate.pageInspection.extractedSpecifications.map((specification, index) => (
+                        <li key={`${specification.name}-${index}`}>
+                          <span>{specification.name}: {formatSourceValue(specification.value)}</span>
+                          <a
+                            href={specification.evidenceUrl}
+                            rel="noreferrer noopener"
+                            target="_blank"
+                          >
+                            Source evidence
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {candidate.datasheetUrl && (
+                    <a href={candidate.datasheetUrl} rel="noreferrer noopener" target="_blank">
+                      Open linked datasheet
+                    </a>
+                  )}
+                  {(candidate.pageInspection?.attempts || []).length > 0 && (
+                    <small>
+                      {candidate.pageInspection.attempts.length} inspection attempt(s) retained.
+                    </small>
+                  )}
+                </div>
                 {candidate.discoveredSpecifications && (
                   <p className="research-candidate-description">
                     <strong>Listing specifications — unverified:</strong>{' '}
@@ -726,7 +1005,7 @@ export default function ProductResearchItem() {
                 )}
                 {candidate.prices?.length > 0 && (
                   <div className="research-candidate-prices">
-                    <strong>Recorded price observations — not ranked</strong>
+                    <strong>Recorded price observations · current ranking status shown when comparable</strong>
                     {candidate.prices.map((price) => (
                       <div key={price._id}>
                         <span>
@@ -735,6 +1014,10 @@ export default function ProductResearchItem() {
                           {formatCatalogueType(price.vatStatus)}
                           {' · checked '}
                           {formatDate(price.checkedAt)}
+                          {recommendation.priceRankings?.find((rank) =>
+                            rank.priceId === String(price._id)) &&
+                            ` · rank ${recommendation.priceRankings.find((rank) =>
+                              rank.priceId === String(price._id)).rank}`}
                         </span>
                         <a href={price.sourceUrl} rel="noreferrer noopener" target="_blank">
                           Source
@@ -743,6 +1026,17 @@ export default function ProductResearchItem() {
                     ))}
                   </div>
                 )}
+                <details className="research-candidate-edit-disclosure">
+                  <summary>Record or refresh price</summary>
+                  <ResearchCandidatePriceForm
+                    candidate={candidate}
+                    onSaved={() => {
+                      notify('Price observation saved. Only comparable exact matches are ranked.');
+                      void itemResult.refresh();
+                    }}
+                    runId={runId}
+                  />
+                </details>
                 {listedPriceCapture && (
                   <p className="field-hint">
                     Price as displayed in listing:{' '}
@@ -750,6 +1044,33 @@ export default function ProductResearchItem() {
                     {!hasRecordedPriceCapture &&
                       ' — not recorded as a structured price observation'}
                   </p>
+                )}
+                {candidate.humanReview?.status === 'pending' && (
+                  <>
+                    <details className="research-candidate-edit-disclosure">
+                      <summary>Correct candidate details</summary>
+                      <ResearchCandidateCorrectionForm
+                        candidate={candidate}
+                        onSaved={() => {
+                          notify('Candidate corrections saved. Re-run research to refresh page evidence.');
+                          void itemResult.refresh();
+                        }}
+                        runId={runId}
+                      />
+                    </details>
+                    <details className="research-candidate-edit-disclosure">
+                      <summary>Review specification evidence</summary>
+                      <ResearchCandidateEvidenceEditor
+                        candidate={candidate}
+                        onSaved={() => {
+                          notify('Evidence assessments saved. Candidate approval remains separate.');
+                          void itemResult.refresh();
+                        }}
+                        requirements={requirementsForResearch}
+                        runId={runId}
+                      />
+                    </details>
+                  </>
                 )}
               </article>
             );
