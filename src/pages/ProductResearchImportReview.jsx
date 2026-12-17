@@ -474,6 +474,8 @@ export default function ProductResearchImportReview() {
                     <th>Category</th>
                     <th>Original quantity</th>
                     <th>Individual specifications</th>
+                    <th>Original list no.</th>
+                    <th>Notes</th>
                     <th>Catalogue image URL</th>
                     <th>Original source price (ZAR)</th>
                     <th>Source</th>
@@ -516,6 +518,8 @@ export default function ProductResearchImportReview() {
                         <td>
                           {specificationCells(row)}
                         </td>
+                        <td>{formatSourceValue(row.originalCatalogueListNumber)}</td>
+                        <td>{formatSourceValue(row.originalSourceNotes)}</td>
                         <td>{sourceLink(row.originalImageUrl, 'Open catalogue URL · unverified')}</td>
                         <td>
                           {formatSourceValue(row.originalCataloguePrice)}

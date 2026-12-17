@@ -61,4 +61,7 @@ test('distinguishes attention warnings from backend-blocking validation warnings
   assert.equal(isImportRowBlocked({
     warnings: [{ code: 'mandatory_classification_missing' }],
   }), true);
+  assert.equal(isImportRowBlocked({
+    warnings: [{ code: 'quantity_not_supplied' }],
+  }), false);
 });

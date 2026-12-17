@@ -11,6 +11,10 @@ const editableSourceFields = [
   'originalProductDescription',
   'originalQuantity',
   'originalQuantityUnit',
+  'originalImageUrl',
+  'originalCataloguePrice',
+  'originalSourceSpecification',
+  'originalSourceNotes',
 ];
 
 function valueForInput(value) {
@@ -188,6 +192,36 @@ export default function ImportRowEditor({ row, onClose, onSave, saving = false }
             />
           </label>
         </div>
+        <label className="field field--full">
+          <span>Notes</span>
+          <textarea
+            onChange={(event) => updateField('originalSourceNotes', event.target.value)}
+            rows="2"
+            value={values.originalSourceNotes}
+          />
+        </label>
+        <label className="field">
+          <span>Image URL</span>
+          <input
+            onChange={(event) => updateField('originalImageUrl', event.target.value)}
+            value={values.originalImageUrl}
+          />
+        </label>
+        <label className="field">
+          <span>Price (ZAR)</span>
+          <input
+            onChange={(event) => updateField('originalCataloguePrice', event.target.value)}
+            value={values.originalCataloguePrice}
+          />
+        </label>
+        <label className="field field--full">
+          <span>Source specification</span>
+          <textarea
+            onChange={(event) => updateField('originalSourceSpecification', event.target.value)}
+            rows="2"
+            value={values.originalSourceSpecification}
+          />
+        </label>
       </div>
 
       <section className="research-original-specs">

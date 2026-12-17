@@ -27,11 +27,11 @@ export default function CatalogueUpload({ runId, onUploaded }) {
     setUploadError('');
     setMappingError('');
     if (!file) {
-      setUploadError('Choose a CSV or XLSX file to upload.');
+      setUploadError('Choose a JSON catalogue file to upload.');
       return;
     }
-    if (!/\.(csv|xlsx)$/i.test(file.name)) {
-      setUploadError('Choose a .csv or .xlsx file. Legacy .xls files are not supported.');
+    if (!/\.(json|csv|xlsx)$/i.test(file.name)) {
+      setUploadError('Choose a .json file. CSV and .xlsx remain available as legacy formats.');
       return;
     }
     if (file.size > maxFileSize) {
@@ -40,7 +40,8 @@ export default function CatalogueUpload({ runId, onUploaded }) {
     }
 
     let mapping;
-    if (mappingText.trim()) {
+    const isJsonCatalogue = /\.json$/i.test(file.name);
+    if (!isJsonCatalogue && mappingText.trim()) {
       try {
         mapping = JSON.parse(mappingText);
         if (!mapping || typeof mapping !== 'object' || Array.isArray(mapping)) {
@@ -67,7 +68,7 @@ export default function CatalogueUpload({ runId, onUploaded }) {
     <form className="research-upload" onSubmit={submit}>
       <label className="research-upload__drop">
         <input
-          accept=".xlsx,.csv"
+          accept=".json,.xlsx,.csv"
           aria-label="Choose catalogue file"
           onChange={(event) => {
             setFile(event.target.files?.[0] || null);
@@ -77,12 +78,37 @@ export default function CatalogueUpload({ runId, onUploaded }) {
         />
         <span className="research-upload__icon"><FileSpreadsheet size={22} /></span>
         <strong>{file ? file.name : 'Choose a catalogue file'}</strong>
-        <span>CSV or Excel workbook (.csv, .xlsx) · up to 10 MiB</span>
+        <span>JSON catalogue (.json) · up to 10 MiB</span>
         <span className="research-upload__browse">Browse files</span>
       </label>
 
       <details className="research-upload__mapping">
-        <summary>Optional: map spreadsheet columns</summary>
+        <summary>Expected JSON structure</summary>
+        <p>
+          Upload a top-level JSON array. Each object should contain <code>code</code>,
+          <code>name</code>, <code>category</code>, <code>quantity_ratio</code>,
+          <code>specifications</code>, <code>image_url</code>, <code>price_zar</code>,
+          <code>original_list_no</code>, <code>source_specification</code>, and
+          <code> notes</code>.
+        </p>
+        <pre className="code-input">{`[
+  {
+    "code": "MW-001",
+    "name": "Combination spanner",
+    "category": "Hand Tools",
+    "quantity_ratio": "2",
+    "specifications": ["200mm", "Chrome Vanadium steel"],
+    "image_url": null,
+    "price_zar": null,
+    "original_list_no": 105,
+    "source_specification": null,
+    "notes": null
+  }
+]`}</pre>
+      </details>
+
+      <details className="research-upload__mapping">
+        <summary>Legacy CSV/XLSX column mapping</summary>
         <p>
           Use JSON when headers are ambiguous or differ from common names.
           Select columns by header label or 1-based position.
@@ -120,7 +146,7 @@ export default function CatalogueUpload({ runId, onUploaded }) {
       </div>
       {uploading && (
         <p aria-live="polite" className="research-upload__progress">
-          The workbook is being checked and parsed. Larger catalogues can take a moment.
+          The catalogue is being checked and parsed. Larger catalogues can take a moment.
         </p>
       )}
     </form>

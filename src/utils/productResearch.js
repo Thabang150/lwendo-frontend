@@ -13,6 +13,7 @@ const nonBlockingWarningCodes = new Set([
   'specification_requires_review',
   'requirement_classification_unresolved',
   'no_specifications_supplied',
+  'quantity_not_supplied',
 ]);
 
 export function formatSourceValue(value) {
