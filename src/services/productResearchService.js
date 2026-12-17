@@ -65,6 +65,9 @@ export const getResearchItem = (runId, itemId) =>
 export const getResearchItemSearches = (runId, itemId) =>
   withSessionError(api.get(`${itemPath(runId, itemId)}/searches`));
 
+export const getResearchItemSearchAttempts = (runId, itemId, params = { limit: 50 }) =>
+  withSessionError(api.get(`${itemPath(runId, itemId)}/search-attempts`, params));
+
 export const getResearchCandidates = (runId, itemId) =>
   withSessionError(api.get(`${itemPath(runId, itemId)}/candidates`));
 

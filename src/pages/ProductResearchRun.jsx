@@ -433,8 +433,8 @@ export default function ProductResearchRun() {
               )}
             </div>
             <p className="research-phase-note" role="note">
-              This phase prepares and runs persistent category jobs. Automated supplier discovery
-              and product extraction are not enabled yet; processed items will be marked as needing attention.
+              Category jobs search configured providers automatically. Search results are
+              unverified listings; product-page extraction, qualification, and approval remain separate steps.
             </p>
             {categoryError && <p className="form-error" role="alert">{categoryError}</p>}
             {categoryResource.error && (

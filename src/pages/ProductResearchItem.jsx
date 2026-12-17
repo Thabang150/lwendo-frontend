@@ -20,6 +20,7 @@ import { useResource } from '../hooks/useResource.js';
 import {
   getResearchItem,
   getResearchItemSearches,
+  getResearchItemSearchAttempts,
   getResearchCandidates,
   getCandidatePrices,
   getSpecificationRequirements,
@@ -38,10 +39,11 @@ import {
 import { formatDate } from '../utils/formatters.js';
 
 async function loadItem({ runId, itemId }) {
-  const [item, requirements, searchDiscovery, candidates] = await Promise.all([
+  const [item, requirements, searchDiscovery, searchAttempts, candidates] = await Promise.all([
     getResearchItem(runId, itemId),
     getSpecificationRequirements(runId, itemId),
     getResearchItemSearches(runId, itemId),
+    getResearchItemSearchAttempts(runId, itemId),
     getResearchCandidates(runId, itemId),
   ]);
   const candidatesWithPrices = await Promise.all(candidates.map(async (candidate) => {
@@ -63,6 +65,7 @@ async function loadItem({ runId, itemId }) {
     item,
     requirements: Array.isArray(requirements) ? requirements : [],
     searchDiscovery,
+    searchAttempts: Array.isArray(searchAttempts) ? searchAttempts : [],
     candidates: candidatesWithPrices,
   };
 }
@@ -147,6 +150,19 @@ function SourceFact({ label, value }) {
   );
 }
 
+function formatSearchAttemptUsage(attempt) {
+  if (attempt.providerUsage?.unit === 'credits') {
+    const credits = attempt.providerUsage.actual ??
+      attempt.providerUsage.estimated ??
+      0;
+    const source = attempt.providerUsage.source === 'provider'
+      ? 'provider reported'
+      : 'estimated';
+    return `${credits} Tavily credit${credits === 1 ? '' : 's'} ${source}`;
+  }
+  return `$${Number(attempt.estimatedCost?.amount || 0).toFixed(3)} estimated`;
+}
+
 function excelColumnName(number) {
   let result = '';
   let column = number;
@@ -177,6 +193,7 @@ export default function ProductResearchItem() {
   const item = itemResult.data?.item;
   const requirementsForResearch = itemResult.data?.requirements || [];
   const searchDiscovery = itemResult.data?.searchDiscovery;
+  const searchAttempts = itemResult.data?.searchAttempts || [];
   const candidates = itemResult.data?.candidates || [];
   const sourceCells = (item?.originalSourceRow?.cells || []).map((cell) => ({
     ...cell,
@@ -499,13 +516,75 @@ export default function ProductResearchItem() {
         )}
       </section>
 
+      <section className="panel research-search-attempts-panel">
+        <div className="panel__header">
+          <div>
+            <h2>Automated search activity</h2>
+            <p>
+              Queries, result sources, provider errors, and credit usage.
+              Discovery results and source classifications are unverified; relevance is not technical compatibility.
+            </p>
+          </div>
+          <span>{searchAttempts.length} recorded attempt{searchAttempts.length === 1 ? '' : 's'}</span>
+        </div>
+        {searchAttempts.length === 0 ? (
+          <div className="research-preview-empty">
+            No automated searches have run. Start an active category research job to discover listings.
+          </div>
+        ) : (
+          <div className="research-search-attempt-list">
+            {searchAttempts.map((attempt) => (
+              <article className="research-search-attempt" key={attempt._id}>
+                <header>
+                  <strong>{attempt.query}</strong>
+                  <span className={`research-search-attempt-status research-search-attempt-status--${attempt.status}`}>
+                    {formatCatalogueType(attempt.status)}
+                  </span>
+                </header>
+                <p>
+                  {formatCatalogueType(attempt.providerName)} · {attempt.providerType} provider
+                  {' · '}{attempt.resultCount || 0} result{attempt.resultCount === 1 ? '' : 's'}
+                  {' · '}{formatSearchAttemptUsage(attempt)}
+                  {' · '}{formatDate(attempt.startedAt)}
+                </p>
+                {attempt.errorMessage && <small role="status">{attempt.errorMessage}</small>}
+                {attempt.retryAfterAt && (
+                  <small role="status">Retry after {formatDate(attempt.retryAfterAt)}.</small>
+                )}
+                {attempt.results?.length > 0 && (
+                  <ul>
+                    {attempt.results.map((result, index) => (
+                      <li key={`${attempt._id}-${index}`}>
+                        <a href={result.url} rel="noreferrer noopener" target="_blank">
+                          {result.title}
+                        </a>
+                        {result.domain && <span> · {result.domain}</span>}
+                        {result.discoveryType && (
+                          <span> · {formatCatalogueType(result.discoveryType)}</span>
+                        )}
+                        {result.snippet && <small>{result.snippet}</small>}
+                        {result.candidate
+                          ? <span> · unverified candidate</span>
+                          : <span> · not saved as a product candidate</span>}
+                        {result.deduplicated && <span> · duplicate listing</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
       <section className="panel research-discovery-panel">
         <div className="panel__header">
           <div>
             <h2>Product discovery</h2>
             <p>
-              Open these searches manually, then capture a listing. Search pages
-              are not scraped and captured candidates are not automatically verified.
+              Active category jobs run configured search providers automatically.
+              These search links and manual capture remain available as a fallback;
+              search results are not specification verification.
             </p>
           </div>
           <Button
@@ -541,10 +620,10 @@ export default function ProductResearchItem() {
         )}
 
         <div className="research-candidate-list">
-          <h3>Captured product listings <span>{candidates.length}</span></h3>
+          <h3>Product candidates <span>{candidates.length}</span></h3>
           {candidates.length === 0 ? (
             <div className="research-preview-empty">
-              No candidate listings have been captured for this catalogue item.
+              No product listings have been discovered or captured for this catalogue item.
             </div>
           ) : candidates.map((candidate) => {
             const qualification = getCandidateQualificationStatus(candidate);
