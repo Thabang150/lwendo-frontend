@@ -1,0 +1,85 @@
+const blockingWarningCodes = new Set([
+  'ambiguous_column',
+  'mapped_column_not_found',
+  'mapped_specification_column_not_found',
+  'missing_description',
+  'missing_quantity',
+  'mandatory_classification_missing',
+  'invalid_structured_value',
+  'invalid_permitted_tolerance',
+  'source_specification_unrepresented',
+]);
+const nonBlockingWarningCodes = new Set(['specification_requires_review']);
+
+export function formatSourceValue(value) {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return '[Source value]';
+  }
+}
+
+export function formatCatalogueType(value) {
+  return String(value || 'catalogue')
+    .replaceAll('_', ' ')
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+export function getRequirementStatus(requirement) {
+  if (requirement?.extractionStatus === 'verified') {
+    return { label: 'Verified by reviewer', tone: 'verified' };
+  }
+  if (requirement?.extractionStatus === 'extracted') {
+    return { label: 'Extracted · not verified', tone: 'extracted' };
+  }
+  if (requirement?.extractionStatus === 'pending') {
+    return { label: 'Pending extraction', tone: 'pending' };
+  }
+  if (requirement?.extractionStatus === 'requiring_review') {
+    return { label: 'Needs manual review', tone: 'review' };
+  }
+  return { label: 'Status unavailable', tone: 'unknown' };
+}
+
+export function getRowWarnings(row) {
+  return Array.isArray(row?.warnings) ? row.warnings : [];
+}
+
+export function isImportRowBlocked(row) {
+  return getRowWarnings(row).some((warning) =>
+    blockingWarningCodes.has(warning.code) ||
+    !nonBlockingWarningCodes.has(warning.code),
+  ) || (row?.specificationRequirements || []).some((requirement) =>
+    requirement.extractionStatus === 'verified',
+  );
+}
+
+export function rowNeedsAttention(row) {
+  return getRowWarnings(row).length > 0 ||
+    (row?.specificationRequirements || []).some((requirement) =>
+      requirement.extractionStatus === 'pending' ||
+      requirement.extractionStatus === 'requiring_review' ||
+      typeof requirement.isMandatory !== 'boolean',
+    );
+}
+
+export function formatSpecificationValue(requirement) {
+  if (['dimension', 'compound'].includes(requirement?.type)) {
+    return (requirement.components || []).map((component) =>
+      `${component.name}: ${formatSourceValue(component.value)}${component.unit ? ` ${component.unit}` : ''}`,
+    ).join('; ') || 'No structured components';
+  }
+  if (requirement?.type === 'range') {
+    const value = requirement.structuredValue || {};
+    const minimum = value.minimum === undefined ? '—' : value.minimum;
+    const maximum = value.maximum === undefined ? '—' : value.maximum;
+    const opening = value.minimumInclusive === false ? '(' : '[';
+    const closing = value.maximumInclusive === false ? ')' : ']';
+    return `${opening}${minimum}, ${maximum}${closing}${requirement.unit ? ` ${requirement.unit}` : ''}`;
+  }
+  const value = formatSourceValue(requirement?.structuredValue);
+  return `${value}${requirement?.unit ? ` ${requirement.unit}` : ''}`;
+}

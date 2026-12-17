@@ -1,0 +1,74 @@
+import { ApiError, api } from './api.js';
+
+const root = '/product-research';
+const id = (value) => encodeURIComponent(value);
+const runPath = (runId) => `${root}/runs/${id(runId)}`;
+const itemPath = (runId, itemId) =>
+  `${runPath(runId)}/items/${id(itemId)}`;
+const importPath = (runId, importId) =>
+  `${runPath(runId)}/imports/${id(importId)}`;
+
+function withSessionError(request) {
+  return request.catch((error) => {
+    if (error.status === 401) {
+      throw new ApiError(
+        'Your staff session has expired. Sign in again to continue.',
+        error.status,
+        error.data,
+        error.responseBodyReceived,
+        error.causeName,
+        error.diagnostics,
+        error.headers,
+      );
+    }
+    throw error;
+  });
+}
+
+export function getResearchRuns(params = { limit: 100 }) {
+  return withSessionError(api.get(`${root}/runs`, params));
+}
+
+export const createResearchRun = (payload) =>
+  withSessionError(api.post(`${root}/runs`, payload));
+
+export const getResearchRun = (runId) =>
+  withSessionError(api.get(runPath(runId)));
+
+export const getResearchItems = (runId) =>
+  withSessionError(api.get(`${runPath(runId)}/items`));
+
+export const getResearchItem = (runId, itemId) =>
+  withSessionError(api.get(itemPath(runId, itemId)));
+
+export const getSpecificationRequirements = (runId, itemId) =>
+  withSessionError(api.get(`${itemPath(runId, itemId)}/specification-requirements`));
+
+export const updateSpecificationRequirements = (runId, itemId, requirements) =>
+  withSessionError(api.put(`${itemPath(runId, itemId)}/specification-requirements`, {
+    specificationRequirements: requirements,
+  }));
+
+export const verifySpecificationExtraction = (runId, itemId) =>
+  withSessionError(api.post(`${itemPath(runId, itemId)}/specification-requirements/verify`, {}));
+
+export const createCatalogueImportPreview = (runId, file, mapping) => {
+  const formData = new FormData();
+  formData.append('file', file, file.name);
+  if (mapping && Object.keys(mapping).length) {
+    formData.append('mapping', JSON.stringify(mapping));
+  }
+  return withSessionError(api.postForm(`${runPath(runId)}/imports`, formData));
+};
+
+export const getCatalogueImport = (runId, importId) =>
+  withSessionError(api.get(importPath(runId, importId)));
+
+export const updateCatalogueImportRow = (runId, importId, rowKey, payload) =>
+  withSessionError(api.patch(
+    `${importPath(runId, importId)}/rows/${id(rowKey)}`,
+    payload,
+  ));
+
+export const confirmCatalogueImport = (runId, importId) =>
+  withSessionError(api.post(`${importPath(runId, importId)}/confirm`, {}));

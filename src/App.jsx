@@ -12,6 +12,10 @@ import InboundEmailDetail from './pages/InboundEmailDetail.jsx';
 import Login from './pages/Login.jsx';
 import NotImplemented from './pages/NotImplemented.jsx';
 import ProductDetail from './pages/ProductDetail.jsx';
+import ProductResearchImportReview from './pages/ProductResearchImportReview.jsx';
+import ProductResearchItem from './pages/ProductResearchItem.jsx';
+import ProductResearchRun from './pages/ProductResearchRun.jsx';
+import ProductResearchRuns from './pages/ProductResearchRuns.jsx';
 import Products from './pages/Products.jsx';
 import RequestDetail from './pages/RequestDetail.jsx';
 import Requests from './pages/Requests.jsx';
@@ -33,6 +37,10 @@ export default function App() {
           <Route path="categories/:id" element={<CategoryDetail />} />
           <Route path="products" element={<Products />} />
           <Route path="products/:id" element={<ProductDetail />} />
+          <Route path="product-research" element={<ProductResearchRuns />} />
+          <Route path="product-research/:runId" element={<ProductResearchRun />} />
+          <Route path="product-research/:runId/imports/:importId" element={<ProductResearchImportReview />} />
+          <Route path="product-research/:runId/items/:itemId" element={<ProductResearchItem />} />
           <Route path="suppliers" element={<Suppliers />} />
           <Route path="suppliers/:id" element={<SupplierDetail />} />
           <Route path="requests" element={<Requests />} />

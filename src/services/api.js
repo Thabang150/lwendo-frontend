@@ -53,6 +53,7 @@ function buildUrl(path, params) {
 async function send(path, { method = 'GET', params, body, signal, headers } = {}) {
   const methodName = (method || 'GET').toUpperCase();
   const url = buildUrl(path, params);
+  const isFormData = typeof FormData !== 'undefined' && body instanceof FormData;
   logApiRequest(methodName, path, url, 'REQUEST_STARTED');
   let response;
   try {
@@ -61,13 +62,13 @@ async function send(path, { method = 'GET', params, body, signal, headers } = {}
       signal,
       credentials: 'include',
       headers: {
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(body !== undefined && !isFormData ? { 'Content-Type': 'application/json' } : {}),
         ...(!['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase()) && csrfToken
           ? { 'x-csrf-token': csrfToken }
           : {}),
         ...headers,
       },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      ...(body !== undefined ? { body: isFormData ? body : JSON.stringify(body) } : {}),
     });
   } catch (error) {
     logApiRequest(methodName, path, url, 'NETWORK_FAILURE', {
@@ -219,6 +220,7 @@ export const api = {
   get: (path, params) => apiRequest(path, { params }),
   getWithMetadata: (path, params) => apiRequestWithMetadata(path, { params }),
   post: (path, body) => apiRequest(path, { method: 'POST', body }),
+  postForm: (path, body) => apiRequest(path, { method: 'POST', body }),
   put: (path, body) => apiRequest(path, { method: 'PUT', body }),
   patch: (path, body) => apiRequest(path, { method: 'PATCH', body }),
   delete: (path) => apiRequest(path, { method: 'DELETE' }),
