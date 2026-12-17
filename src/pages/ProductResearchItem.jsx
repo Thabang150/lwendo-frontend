@@ -317,6 +317,14 @@ export default function ProductResearchItem() {
         title={item.productCode || item.originalProductDescription || 'Research item'}
       />
 
+      {item.researchStateMessage && (
+        <p className="research-phase-note" role="status">
+          {item.researchStateMessage}
+          {item.researchStage && ` Current stage: ${formatCatalogueType(item.researchStage)}.`}
+          {item.researchAttemptCount > 0 && ` Attempt ${item.researchAttemptCount}.`}
+        </p>
+      )}
+
       <section className="panel research-item-source-panel">
         <div className="panel__header">
           <div>

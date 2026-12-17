@@ -3,6 +3,10 @@ import {
   ArrowLeft,
   ArrowUpRight,
   FileSpreadsheet,
+  Layers3,
+  Pause,
+  Play,
+  RefreshCw,
   Search,
   Trash2,
 } from 'lucide-react';
@@ -20,7 +24,11 @@ import {
   deleteResearchRun,
   getResearchItems,
   getResearchItemSearches,
+  getResearchCategories,
   getResearchRun,
+  createResearchCategoryJobs,
+  pauseResearchCategoryJob,
+  resumeResearchCategoryJob,
 } from '../services/productResearchService.js';
 import {
   areAllVisibleResearchItemsSelected,
@@ -33,7 +41,10 @@ import {
 import { formatDate } from '../utils/formatters.js';
 
 const pageSize = 25;
+const categoryPageSize = 12;
 const maximumBulkSearchItems = 25;
+const maximumCategoryJobBatch = 100;
+const activeJobStatuses = new Set(['initializing', 'queued', 'running', 'recovering']);
 
 async function loadRunWorkspace({ runId }) {
   const [runResponse, items] = await Promise.all([
@@ -45,6 +56,10 @@ async function loadRunWorkspace({ runId }) {
     summary: runResponse.summary,
     items: Array.isArray(items) ? items : [],
   };
+}
+
+async function loadResearchCategories({ runId }) {
+  return getResearchCategories(runId);
 }
 
 function RunStatus({ status }) {
@@ -84,6 +99,7 @@ export default function ProductResearchRun() {
   const navigate = useNavigate();
   const notify = useToast();
   const workspace = useResource(loadRunWorkspace, { runId });
+  const categoryResource = useResource(loadResearchCategories, { runId });
   const notifiedImport = useRef(false);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
@@ -99,8 +115,35 @@ export default function ProductResearchRun() {
   const [searchingItems, setSearchingItems] = useState(false);
   const [searchDialogError, setSearchDialogError] = useState('');
   const [selectedSearches, setSelectedSearches] = useState([]);
-  const items = workspace.data?.items || [];
+  const [activeCategoryKey, setActiveCategoryKey] = useState('');
+  const [categoryQuery, setCategoryQuery] = useState('');
+  const [categoryPage, setCategoryPage] = useState(1);
+  const [selectedCategoryKeys, setSelectedCategoryKeys] = useState(() => new Set());
+  const [categoryAction, setCategoryAction] = useState('');
+  const [categoryError, setCategoryError] = useState('');
+  const sourceItems = workspace.data?.items;
+  const categories = categoryResource.data || [];
   const run = workspace.data?.run;
+  const latestItemStates = useMemo(() => new Map(
+    categories.flatMap((category) => (category.itemStates || []).map((itemState) => [
+      itemState.itemId,
+      itemState,
+    ])),
+  ), [categories]);
+  const items = useMemo(
+    () => (sourceItems || []).map((item) => ({
+      ...item,
+      ...(latestItemStates.get(String(item._id)) || {}),
+    })),
+    [latestItemStates, sourceItems],
+  );
+  const activeCategory = categories.find((category) =>
+    category.categoryKey === activeCategoryKey);
+  const canStartCategoryJobs = ['draft', 'active'].includes(run?.status);
+  const activeCategoryItemIds = useMemo(
+    () => new Set((activeCategory?.itemStates || []).map((itemState) => itemState.itemId)),
+    [activeCategory?.itemStates],
+  );
   const filteredItems = useMemo(() => items.filter((item) => {
     const text = [
       item.productCode,
@@ -108,8 +151,11 @@ export default function ProductResearchRun() {
       item.originalCategory,
       item.originalProductDescription,
     ].map(formatSourceValue).join(' ').toLowerCase();
-    return text.includes(query.trim().toLowerCase());
-  }), [items, query]);
+    return (
+      (!activeCategory || activeCategoryItemIds.has(String(item._id))) &&
+      text.includes(query.trim().toLowerCase())
+    );
+  }), [activeCategory, activeCategoryItemIds, items, query]);
   const pageCount = Math.max(1, Math.ceil(filteredItems.length / pageSize));
   const visibleItems = filteredItems.slice((page - 1) * pageSize, page * pageSize);
   const visibleItemIds = visibleItems.map((item) => item._id);
@@ -118,16 +164,117 @@ export default function ProductResearchRun() {
     visibleItemIds,
     selectedItemIds,
   );
+  const hasRunningCategoryJobs = categories.some((category) =>
+    category.jobs?.some((job) => activeJobStatuses.has(job.status)));
+  const filteredCategories = useMemo(() => {
+    const searchText = categoryQuery.trim().toLowerCase();
+    return categories.filter((category) =>
+      category.categoryName.toLowerCase().includes(searchText));
+  }, [categories, categoryQuery]);
+  const categoryPageCount = Math.max(
+    1,
+    Math.ceil(filteredCategories.length / categoryPageSize),
+  );
+  const visibleCategories = filteredCategories.slice(
+    (categoryPage - 1) * categoryPageSize,
+    categoryPage * categoryPageSize,
+  );
 
   useEffect(() => {
     setSelectedItemIds(new Set());
     setSelectionError('');
+    setActiveCategoryKey('');
+    setCategoryQuery('');
+    setCategoryPage(1);
+    setSelectedCategoryKeys(new Set());
+    setCategoryAction('');
+    setCategoryError('');
   }, [runId]);
 
   useEffect(() => {
     if (!workspace.data) return;
     setSelectedItemIds((current) => pruneResearchItemSelection(current, availableItemIds));
   }, [availableItemIds, workspace.data]);
+
+  useEffect(() => {
+    const categoryKeys = new Set(categories.map((category) => category.categoryKey));
+    setSelectedCategoryKeys((current) => {
+      const next = new Set([...current].filter((categoryKey) => categoryKeys.has(categoryKey)));
+      return next.size === current.size ? current : next;
+    });
+    if (activeCategoryKey && !categoryKeys.has(activeCategoryKey)) {
+      setActiveCategoryKey('');
+    }
+  }, [activeCategoryKey, categories]);
+
+  useEffect(() => {
+    if (categoryPage > categoryPageCount) setCategoryPage(categoryPageCount);
+  }, [categoryPage, categoryPageCount]);
+
+  useEffect(() => {
+    if (!hasRunningCategoryJobs) return undefined;
+    const timer = window.setInterval(() => {
+      void categoryResource.refresh();
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [categoryResource.refresh, hasRunningCategoryJobs, workspace.refresh]);
+
+  async function startCategoryJobs(categoryKeys, retry = false) {
+    if (!categoryKeys.length || categoryAction) return;
+    setCategoryAction(retry ? 'retry' : 'start');
+    setCategoryError('');
+    const outcomes = [];
+    try {
+      for (let index = 0; index < categoryKeys.length; index += maximumCategoryJobBatch) {
+        const batch = categoryKeys.slice(index, index + maximumCategoryJobBatch);
+        const response = await createResearchCategoryJobs(runId, batch, retry);
+        outcomes.push(...(response.outcomes || []));
+      }
+      const created = outcomes.filter((entry) => entry.outcome === 'created').length;
+      const existing = outcomes.filter((entry) => entry.outcome === 'already_active').length;
+      const skipped = outcomes.filter((entry) => entry.outcome === 'no_eligible_items').length;
+      notify(
+        `${created} category job${created === 1 ? '' : 's'} queued` +
+        `${existing ? `; ${existing} already active` : ''}` +
+        `${skipped ? `; ${skipped} had no eligible items` : ''}.`,
+      );
+      await Promise.all([categoryResource.refresh(), workspace.refresh()]);
+    } catch (error) {
+      const message = error.message || 'Category research jobs could not be started.';
+      setCategoryError(
+        outcomes.length
+          ? `${message} Some category jobs may already have started; refresh to verify their status.`
+          : message,
+      );
+      await categoryResource.refresh();
+    } finally {
+      setCategoryAction('');
+    }
+  }
+
+  async function changeCategoryJobState(job, action) {
+    setCategoryAction(`${action}:${job._id}`);
+    setCategoryError('');
+    try {
+      if (action === 'pause') await pauseResearchCategoryJob(runId, job._id);
+      else await resumeResearchCategoryJob(runId, job._id);
+      await Promise.all([categoryResource.refresh(), workspace.refresh()]);
+      notify(action === 'pause' ? 'Category research paused.' : 'Category research resumed.');
+    } catch (error) {
+      setCategoryError(error.message || `The category job could not be ${action}d.`);
+    } finally {
+      setCategoryAction('');
+    }
+  }
+
+  function toggleCategorySelection(categoryKey) {
+    setSelectedCategoryKeys((current) => {
+      const next = new Set(current);
+      if (next.has(categoryKey)) next.delete(categoryKey);
+      else next.add(categoryKey);
+      return next;
+    });
+  }
 
   function toggleVisibleItems() {
     const selection = toggleResearchItemSelection(
@@ -237,7 +384,7 @@ export default function ProductResearchRun() {
 
   return (
     <>
-      {workspace.loading ? (
+      {workspace.loading && !workspace.data ? (
         <LoadingState label="Loading research run…" />
       ) : workspace.error ? (
         <ErrorState message={workspace.error} onRetry={workspace.refresh} />
@@ -275,6 +422,256 @@ export default function ProductResearchRun() {
             <div><span>Confirmed source files</span><strong>{run.sourceFiles?.length || 0}</strong></div>
           </section>
 
+          <section aria-label="Category research jobs" className="panel research-categories-panel">
+            <div className="panel__header">
+              <div>
+                <h2><Layers3 aria-hidden="true" size={17} /> Research by category</h2>
+                <p>Categories come from the imported catalogue. Jobs and item progress are saved on the server.</p>
+              </div>
+              {hasRunningCategoryJobs && (
+                <span className="research-live-status"><span /> Updating job progress</span>
+              )}
+            </div>
+            <p className="research-phase-note" role="note">
+              This phase prepares and runs persistent category jobs. Automated supplier discovery
+              and product extraction are not enabled yet; processed items will be marked as needing attention.
+            </p>
+            {categoryError && <p className="form-error" role="alert">{categoryError}</p>}
+            {categoryResource.error && (
+              <ErrorState message={categoryResource.error} onRetry={categoryResource.refresh} />
+            )}
+            {categoryResource.loading && !categoryResource.data ? (
+              <LoadingState label="Loading category progress…" />
+            ) : categories.length === 0 ? (
+              <EmptyState
+                description="Import and confirm catalogue items to create their category groups."
+                title="No catalogue categories"
+              />
+            ) : (
+              <>
+                <div className="research-category-toolbar">
+                  <span>
+                    {categories.length} imported categor{categories.length === 1 ? 'y' : 'ies'}
+                    {filteredCategories.length !== categories.length &&
+                      ` · ${filteredCategories.length} matching`}
+                  </span>
+                  <label className="search-field research-category-search">
+                    <Search aria-hidden="true" size={15} />
+                    <input
+                      aria-label="Filter research categories"
+                      onChange={(event) => {
+                        setCategoryPage(1);
+                        setCategoryQuery(event.target.value);
+                      }}
+                      placeholder="Filter categories…"
+                      value={categoryQuery}
+                    />
+                  </label>
+                  <div>
+                    <Button
+                      disabled={!canStartCategoryJobs || categoryAction !== '' || selectedCategoryKeys.size === 0}
+                      onClick={() => startCategoryJobs([...selectedCategoryKeys])}
+                      size="small"
+                    >
+                      Start selected ({selectedCategoryKeys.size})
+                    </Button>
+                    <Button
+                      disabled={!canStartCategoryJobs || categoryAction !== '' || selectedCategoryKeys.size === 0}
+                      onClick={() => startCategoryJobs([...selectedCategoryKeys], true)}
+                      size="small"
+                      variant="secondary"
+                    >
+                      Retry selected ({selectedCategoryKeys.size})
+                    </Button>
+                    <Button
+                      disabled={!canStartCategoryJobs || categoryAction !== '' || !categories.some((category) => category.counts.pending > 0)}
+                      onClick={() => startCategoryJobs(
+                        categories
+                          .filter((category) => category.counts.pending > 0)
+                          .map((category) => category.categoryKey),
+                      )}
+                      size="small"
+                      variant="secondary"
+                    >
+                      Start entire catalogue
+                    </Button>
+                    <Button
+                      disabled={!canStartCategoryJobs || categoryAction !== '' || !categories.some((category) =>
+                        category.counts.itemsRequiringAttention > 0 ||
+                        category.counts.queued > 0 ||
+                        category.counts.researching > 0 ||
+                        category.counts.paused > 0)}
+                      onClick={() => startCategoryJobs(
+                        categories
+                          .filter((category) =>
+                            category.counts.itemsRequiringAttention > 0 ||
+                            category.counts.queued > 0 ||
+                            category.counts.researching > 0 ||
+                            category.counts.paused > 0)
+                          .map((category) => category.categoryKey),
+                        true,
+                      )}
+                      size="small"
+                      variant="secondary"
+                    >
+                      Retry incomplete
+                    </Button>
+                  </div>
+                </div>
+                {visibleCategories.length > 0 ? (
+                  <div className="research-category-grid">
+                    {visibleCategories.map((category) => {
+                    const job = category.activeJob;
+                    const latestJob = category.jobs?.[0];
+                    const categoryIsSelected = selectedCategoryKeys.has(category.categoryKey);
+                    return (
+                      <article
+                        className={`research-category-card${activeCategoryKey === category.categoryKey ? ' research-category-card--active' : ''}`}
+                        key={category.categoryKey}
+                      >
+                        <header>
+                          <label>
+                            <input
+                              checked={categoryIsSelected}
+                              onChange={() => toggleCategorySelection(category.categoryKey)}
+                              type="checkbox"
+                            />
+                            <strong>{category.categoryName}</strong>
+                          </label>
+                          <Button
+                            onClick={() => {
+                              setActiveCategoryKey((current) =>
+                                current === category.categoryKey ? '' : category.categoryKey);
+                              setPage(1);
+                            }}
+                            size="small"
+                            variant="secondary"
+                          >
+                            {activeCategoryKey === category.categoryKey ? 'Show all' : 'View items'}
+                          </Button>
+                        </header>
+                        <div
+                          aria-label={`${category.progressPercent}% of category research processed`}
+                          aria-valuemax="100"
+                          aria-valuemin="0"
+                          aria-valuenow={category.progressPercent}
+                          className="research-category-progress"
+                          role="progressbar"
+                        >
+                          <span style={{ width: `${category.progressPercent}%` }} />
+                        </div>
+                        <div className="research-category-counts">
+                          <span><strong>{category.totalItemCount}</strong> total</span>
+                          <span><strong>{category.counts.pending}</strong> pending</span>
+                          <span><strong>{category.counts.queued}</strong> queued</span>
+                          <span><strong>{category.counts.researching}</strong> researching</span>
+                          <span><strong>{category.counts.completed}</strong> completed</span>
+                          <span><strong>{category.counts.exactMatch}</strong> exact match</span>
+                          <span><strong>{category.counts.not_found}</strong> not found</span>
+                          <span><strong>{category.counts.rejected}</strong> rejected</span>
+                          <span><strong>{category.counts.itemsRequiringAttention}</strong> needs attention</span>
+                          <span><strong>{category.counts.failed}</strong> failed</span>
+                          <span><strong>{category.counts.paused}</strong> paused</span>
+                        </div>
+                        <div className="research-category-job">
+                          {job ? (
+                            <>
+                              <span>
+                                Job {formatCatalogueType(job.status)} · {job.processedItemCount}/{job.totalItemCount} processed
+                                {job.retryCount > 0 ? ` · retry ${job.retryCount}` : ''}
+                                {job.recoveryCount > 0 ? ` · recovered ${job.recoveryCount}×` : ''}
+                              </span>
+                              {job.lastError && <small role="status">{job.lastError}</small>}
+                              <div>
+                                {job.status === 'paused' ? (
+                                  <Button
+                                    disabled={!canStartCategoryJobs || categoryAction !== ''}
+                                    onClick={() => changeCategoryJobState(job, 'resume')}
+                                    size="small"
+                                  >
+                                    <Play size={13} /> Resume
+                                  </Button>
+                                ) : ['queued', 'running'].includes(job.status) ? (
+                                  <Button
+                                    disabled={!canStartCategoryJobs || categoryAction !== ''}
+                                    onClick={() => changeCategoryJobState(job, 'pause')}
+                                    size="small"
+                                    variant="secondary"
+                                  >
+                                    <Pause size={13} /> Pause
+                                  </Button>
+                                ) : job.status === 'initializing' || job.status === 'recovering' ? (
+                                  <span className="research-live-status"><RefreshCw size={13} /> {formatCatalogueType(job.status)}</span>
+                                ) : null}
+                              </div>
+                            </>
+                          ) : latestJob ? (
+                            <span>Last job: {formatCatalogueType(latestJob.status)} · {formatDate(latestJob.completedAt || latestJob.createdAt)}</span>
+                          ) : (
+                            <span>No research jobs yet</span>
+                          )}
+                          {!job && category.counts.pending > 0 && (
+                            <Button
+                              disabled={!canStartCategoryJobs || categoryAction !== ''}
+                              onClick={() => startCategoryJobs([category.categoryKey])}
+                              size="small"
+                            >
+                              Start category
+                            </Button>
+                          )}
+                          {!job && (category.counts.itemsRequiringAttention > 0 ||
+                            category.counts.queued > 0 ||
+                            category.counts.researching > 0 ||
+                            category.counts.paused > 0) && (
+                            <Button
+                              disabled={!canStartCategoryJobs || categoryAction !== ''}
+                              onClick={() => startCategoryJobs([category.categoryKey], true)}
+                              size="small"
+                              variant="secondary"
+                            >
+                              Retry incomplete
+                            </Button>
+                          )}
+                        </div>
+                      </article>
+                    );
+                    })}
+                  </div>
+                ) : (
+                  <EmptyState description="Try another category name." title="No matching categories" />
+                )}
+                {filteredCategories.length > 0 && (
+                  <div className="pagination-bar research-category-pagination">
+                    <span>
+                      Showing {((categoryPage - 1) * categoryPageSize) + 1}–
+                      {Math.min(categoryPage * categoryPageSize, filteredCategories.length)}
+                      {' '}of {filteredCategories.length} categories
+                    </span>
+                    <div>
+                      <Button
+                        disabled={categoryPage <= 1}
+                        onClick={() => setCategoryPage((value) => value - 1)}
+                        size="small"
+                        variant="secondary"
+                      >
+                        Previous
+                      </Button>
+                      <span>Page {categoryPage} of {categoryPageCount}</span>
+                      <Button
+                        disabled={categoryPage >= categoryPageCount}
+                        onClick={() => setCategoryPage((value) => value + 1)}
+                        size="small"
+                        variant="secondary"
+                      >
+                        Next
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+
           {['draft', 'active'].includes(run.status) ? (
             <section className="panel research-upload-panel">
               <div className="panel__header">
@@ -310,6 +707,21 @@ export default function ProductResearchRun() {
               </div>
               {items.length > 0 && (
                 <div className="list-toolbar__controls">
+                  {activeCategory && (
+                    <span className="research-category-filter">
+                      Category: <strong>{activeCategory.categoryName}</strong>
+                      <Button
+                        onClick={() => {
+                          setActiveCategoryKey('');
+                          setPage(1);
+                        }}
+                        size="small"
+                        variant="secondary"
+                      >
+                        Clear
+                      </Button>
+                    </span>
+                  )}
                   <label className="search-field">
                     <Search aria-hidden="true" size={17} />
                     <input
@@ -380,6 +792,7 @@ export default function ProductResearchRun() {
                         </th>
                         <th>Source item</th>
                         <th>Category</th>
+                        <th>Research status</th>
                         <th>Original quantity</th>
                         <th>Specification extraction</th>
                         <th>Source</th>
@@ -407,6 +820,16 @@ export default function ProductResearchRun() {
                             </span>
                           </td>
                           <td>{formatSourceValue(item.originalCategory)}</td>
+                          <td>
+                            <span className={`research-item-status research-item-status--${item.researchStatus || 'pending'}`}>
+                              {formatCatalogueType(item.researchStatus || 'pending')}
+                            </span>
+                            {item.researchStateMessage && (
+                              <small className="research-item-status-message">
+                                {item.researchStateMessage}
+                              </small>
+                            )}
+                          </td>
                           <td>
                             {formatSourceValue(item.originalQuantity)}
                             {item.originalQuantityUnit ? ` ${item.originalQuantityUnit}` : ''}
@@ -442,7 +865,12 @@ export default function ProductResearchRun() {
                 </div>
               </>
             ) : (
-              <EmptyState description="Try another search term." title="No matching catalogue items" />
+              <EmptyState
+                description={activeCategory
+                  ? 'This imported category currently has no matching items.'
+                  : 'Try another search term or category.'}
+                title="No matching catalogue items"
+              />
             )}
           </section>
 

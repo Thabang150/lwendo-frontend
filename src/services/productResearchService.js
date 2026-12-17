@@ -35,6 +35,27 @@ export const createResearchRun = (payload) =>
 export const getResearchRun = (runId) =>
   withSessionError(api.get(runPath(runId)));
 
+export const getResearchCategories = (runId) =>
+  withSessionError(api.get(`${runPath(runId)}/categories`));
+
+export const createResearchCategoryJobs = (runId, categoryKeys, retry = false) =>
+  withSessionError(api.post(`${runPath(runId)}/research-jobs`, {
+    categoryKeys,
+    retry,
+  }));
+
+export const pauseResearchCategoryJob = (runId, jobId) =>
+  withSessionError(api.post(
+    `${runPath(runId)}/research-jobs/${id(jobId)}/pause`,
+    {},
+  ));
+
+export const resumeResearchCategoryJob = (runId, jobId) =>
+  withSessionError(api.post(
+    `${runPath(runId)}/research-jobs/${id(jobId)}/resume`,
+    {},
+  ));
+
 export const getResearchItems = (runId) =>
   withSessionError(api.get(`${runPath(runId)}/items`));
 
