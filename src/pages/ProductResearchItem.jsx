@@ -105,10 +105,15 @@ function normalizeRequirement(requirement) {
 }
 
 function SourceFact({ label, value }) {
+  const isHttpUrl = typeof value === 'string' && /^https?:\/\//i.test(value);
   return (
     <div className="research-source-fact">
       <span>{label}</span>
-      <strong>{formatSourceValue(value)}</strong>
+      <strong>
+        {isHttpUrl
+          ? <a href={value} rel="noreferrer noopener" target="_blank">{value}</a>
+          : formatSourceValue(value)}
+      </strong>
     </div>
   );
 }
@@ -250,6 +255,10 @@ export default function ProductResearchItem() {
           <SourceFact label="Category / group" value={item.originalCategory} />
           <SourceFact label="Original quantity" value={item.originalQuantity} />
           <SourceFact label="Quantity unit" value={item.originalQuantityUnit} />
+          <SourceFact label="Catalogue-provided image URL · unverified" value={item.originalImageUrl} />
+          <SourceFact label="Original catalogue price (ZAR)" value={item.originalCataloguePrice} />
+          <SourceFact label="Source specification" value={item.originalSourceSpecification} />
+          <SourceFact label="Source notes" value={item.originalSourceNotes} />
           <SourceFact
             label="Source location"
             value={[
@@ -266,12 +275,6 @@ export default function ProductResearchItem() {
             <div className="research-source-fact research-source-fact--wide">
               <span>Original specification text</span>
               <strong>{item.originalSpecificationText}</strong>
-            </div>
-          )}
-          {item.originalSpecifications !== undefined && (
-            <div className="research-source-fact research-source-fact--wide">
-              <span>Original specifications</span>
-              <pre className="json-display">{formatSourceValue(item.originalSpecifications)}</pre>
             </div>
           )}
         </div>
@@ -388,6 +391,10 @@ export default function ProductResearchItem() {
                         requirement.sourceReference?.worksheet,
                         requirement.sourceReference?.rowNumber
                           ? `row ${requirement.sourceReference.rowNumber}`
+                          : null,
+                        requirement.sourceReference?.sourceColumnHeader,
+                        requirement.sourceReference?.sourceColumnNumber
+                          ? `column ${requirement.sourceReference.sourceColumnNumber}`
                           : null,
                         requirement.sourceReference?.cellRange,
                       ].filter(Boolean).join(' · ') || '—'}

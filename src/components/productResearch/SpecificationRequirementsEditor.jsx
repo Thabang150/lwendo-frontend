@@ -50,6 +50,7 @@ export default function SpecificationRequirementsEditor({
   onChange,
   includeSourceColumnNumber = true,
   sourceContext,
+  allowManualRequirements = false,
 }) {
   const usedCells = new Set(
     requirements.map((requirement) => requirement.sourceReference?.cellRange)
@@ -104,6 +105,29 @@ export default function SpecificationRequirementsEditor({
         components: [],
         isMandatory: null,
         extractionStatus: 'requiring_review',
+      },
+    ]);
+  }
+
+  function addManualRequirement() {
+    onChange([
+      ...requirements,
+      {
+        name: '',
+        type: 'text',
+        structuredValue: '',
+        components: [],
+        isMandatory: null,
+        extractionStatus: 'requiring_review',
+        ...(includeSourceColumnNumber
+          ? {}
+          : {
+            originalSourceText: '',
+            originalSourceValue: undefined,
+            ...(sourceContext
+              ? { sourceReference: { ...sourceContext, sourceExcerpt: '' } }
+              : {}),
+          }),
       },
     ]);
   }
@@ -172,6 +196,11 @@ export default function SpecificationRequirementsEditor({
                   <option value="mandatory">Mandatory</option>
                   <option value="optional">Optional</option>
                 </select>
+                {requirement.isMandatory === null && (
+                  <small className="field-hint">
+                    Unresolved status is preserved; it cannot count as a verified match.
+                  </small>
+                )}
               </label>
               <label className="field">
                 <span>Extraction status</span>
@@ -443,8 +472,16 @@ export default function SpecificationRequirementsEditor({
                 requirement.originalSourceValue ?? selectedSourceCell?.value,
               )}</span>
               <small>
-                {source?.worksheet || 'Worksheet'} · row {source?.rowNumber || '—'} ·
-                {' '}{source?.cellRange || selectedSourceCell?.cellRange || 'source row'}
+                {source?.worksheet || sourceContext?.worksheet || 'Worksheet'} ·
+                {' '}row {source?.rowNumber || sourceContext?.rowNumber || '—'} ·
+                {' '}{source?.sourceColumnHeader || selectedSourceCell?.header || ''}
+                {source?.sourceColumnNumber
+                  ? ` · column ${source.sourceColumnNumber}`
+                  : ''}
+                {(source?.cellRange || selectedSourceCell?.cellRange) &&
+                  ` · ${source?.cellRange || selectedSourceCell.cellRange}`}
+                {!source?.sourceColumnNumber && !selectedSourceCell &&
+                  ' · added during review; not linked to a source specification column'}
               </small>
             </div>
           </section>
@@ -463,6 +500,11 @@ export default function SpecificationRequirementsEditor({
             ))}
           </select>
         </label>
+      )}
+      {allowManualRequirements && (
+        <button className="subtle-link" onClick={addManualRequirement} type="button">
+          <Plus size={14} /> Add a specification manually
+        </button>
       )}
       {!requirements.length && !availableCells.length && (
         <p className="field-hint">No specification requirements were extracted from this row.</p>

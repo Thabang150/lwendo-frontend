@@ -42,7 +42,7 @@ function RunStatus({ status }) {
 
 function itemSpecificationSummary(item) {
   const requirements = item.specificationRequirements || [];
-  if (!requirements.length) return 'No structured specifications';
+  if (!requirements.length) return 'No specifications supplied — clarification required';
   const verified = requirements.filter(
     (requirement) => requirement.extractionStatus === 'verified',
   ).length;

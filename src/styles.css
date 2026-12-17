@@ -632,6 +632,20 @@ a { color: inherit; text-decoration: none; }
 .research-row-warnings { padding: 10px 11px; border: 1px solid #f0e2c6; border-radius: 6px; color: #856321; background: #fffaf0; font-size: 9px; line-height: 1.55; }
 .research-row-warnings strong { font-size: 9px; }
 .research-row-warnings ul { display: grid; gap: 4px; margin: 6px 0 0; padding-left: 17px; }
+.research-spec-chip-list { display: flex; min-width: 220px; flex-wrap: wrap; gap: 5px; }
+.research-spec-chip { display: flex; max-width: 230px; flex-direction: column; gap: 2px; padding: 5px 7px; border: 1px solid #e6ebf1; border-radius: 5px; color: #546176; background: #fafbfd; white-space: pre-wrap; overflow-wrap: anywhere; }
+.research-spec-chip strong { color: #526985; font-size: 8px; }
+.research-spec-chip > span { color: #344157; font-size: 9px; }
+.research-spec-chip small { color: #8792a2; font-size: 7px; }
+.research-spec-chip--requiring_review { border-color: #f0e2c6; background: #fffaf0; }
+.research-no-specifications { display: inline-block; max-width: 220px; color: #a97924; font-size: 9px; font-weight: 600; white-space: normal; }
+.research-original-spec-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.research-original-spec-columns > div { display: grid; gap: 5px; padding: 9px; border: 1px solid #edf0f4; border-radius: 6px; background: #fbfcfd; }
+.research-original-spec-columns strong { color: #526985; font-size: 9px; }
+.research-original-spec-columns span { color: #344157; font-size: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.research-original-spec-columns small { color: #8994a4; font-size: 8px; }
+.research-spec-source > span { white-space: pre-wrap; }
+.research-catalogue-price-note { display: block; margin-top: 4px; color: #929baa; font-size: 8px; }
 
 @media (max-width: 900px) {
   .research-run-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -660,6 +674,7 @@ a { color: inherit; text-decoration: none; }
   .research-confirm-panel { align-items: stretch; flex-direction: column; padding: 15px; }
   .research-confirm-panel > .button { align-self: flex-start; }
   .research-row-editor__source { grid-template-columns: 1fr; gap: 8px; }
+  .research-original-spec-columns { grid-template-columns: 1fr; }
   .research-spec-card__fields { grid-template-columns: 1fr; }
   .research-component-row { grid-template-columns: 1fr 1fr; }
   .research-component-row > .icon-button { justify-self: end; }

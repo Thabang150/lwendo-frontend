@@ -53,6 +53,9 @@ test('distinguishes attention warnings from backend-blocking validation warnings
   assert.equal(rowNeedsAttention(warningRow), true);
   assert.equal(isImportRowBlocked(warningRow), false);
   assert.equal(isImportRowBlocked({
+    warnings: [{ code: 'no_specifications_supplied' }],
+  }), false);
+  assert.equal(isImportRowBlocked({
     warnings: [{ code: 'new_backend_validation_warning' }],
   }), true);
   assert.equal(isImportRowBlocked({

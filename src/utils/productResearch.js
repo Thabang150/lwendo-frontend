@@ -9,7 +9,11 @@ const blockingWarningCodes = new Set([
   'invalid_permitted_tolerance',
   'source_specification_unrepresented',
 ]);
-const nonBlockingWarningCodes = new Set(['specification_requires_review']);
+const nonBlockingWarningCodes = new Set([
+  'specification_requires_review',
+  'requirement_classification_unresolved',
+  'no_specifications_supplied',
+]);
 
 export function formatSourceValue(value) {
   if (value === null || value === undefined || value === '') return '—';

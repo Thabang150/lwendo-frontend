@@ -192,12 +192,24 @@ export default function ImportRowEditor({ row, onClose, onSave, saving = false }
 
       <section className="research-original-specs">
         <h3>Original specification data</h3>
-        <pre className="json-display">
-          {formatSourceValue(row.originalSpecifications)}
-        </pre>
-        <p className="field-hint">
-          {row.originalSpecificationText || 'No separate specification text was supplied.'}
-        </p>
+        {row.specificationSourceCells?.length ? (
+          <div className="research-original-spec-columns">
+            {row.specificationSourceCells.map((cell) => (
+              <div key={cell.cellRange}>
+                <strong>{cell.header || `Column ${cell.columnNumber}`}</strong>
+                <span>{formatSourceValue(cell.value)}</span>
+                <small>{row.worksheet || 'CSV'} · row {row.rowNumber} · {cell.cellRange}</small>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="field-hint">No non-empty specification cells were supplied.</p>
+        )}
+        {row.specificationImportMode === 'legacy' && row.originalSpecificationText && (
+          <p className="field-hint">
+            Legacy source specification text: {row.originalSpecificationText}
+          </p>
+        )}
       </section>
 
       <section className="research-original-row">
@@ -231,12 +243,20 @@ export default function ImportRowEditor({ row, onClose, onSave, saving = false }
           )}
         </div>
         <SpecificationRequirementsEditor
+          allowManualRequirements
           onChange={(next) => {
             setRequirements(next);
             setRequirementsChanged(true);
           }}
           requirements={requirements}
           sourceCells={row.specificationSourceCells || []}
+          sourceContext={{
+            ...(row.sourceLocation?.sourceFileId
+              ? { sourceFileId: row.sourceLocation.sourceFileId }
+              : {}),
+            worksheet: row.worksheet,
+            rowNumber: row.rowNumber,
+          }}
         />
       </section>
 

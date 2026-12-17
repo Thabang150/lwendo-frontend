@@ -56,22 +56,46 @@ function rowIdentity(row) {
   return row.rowKey;
 }
 
-function extractionSummary(row) {
+function sourceLink(value, label) {
+  if (typeof value !== 'string' || !/^https?:\/\//i.test(value)) {
+    return formatSourceValue(value);
+  }
+  return (
+    <a href={value} rel="noreferrer noopener" target="_blank" title={value}>
+      {label}
+    </a>
+  );
+}
+
+function specificationCells(row) {
   const requirements = row.specificationRequirements || [];
-  if (!requirements.length) return 'No specifications found';
-  const counts = { extracted: 0, pending: 0, review: 0, verified: 0 };
-  requirements.forEach((requirement) => {
-    if (requirement.extractionStatus === 'extracted') counts.extracted += 1;
-    else if (requirement.extractionStatus === 'requiring_review') counts.review += 1;
-    else if (requirement.extractionStatus === 'verified') counts.verified += 1;
-    else counts.pending += 1;
-  });
-  return [
-    counts.extracted ? `${counts.extracted} extracted · unverified` : null,
-    counts.review ? `${counts.review} need review` : null,
-    counts.pending ? `${counts.pending} pending` : null,
-    counts.verified ? `${counts.verified} verified` : null,
-  ].filter(Boolean).join(' · ');
+  if (!requirements.length) {
+    return (
+      <span className="research-no-specifications">
+        No specifications supplied — clarification required
+      </span>
+    );
+  }
+  return (
+    <span className="research-spec-chip-list">
+      {requirements.map((requirement, index) => (
+        <span
+          className={`research-spec-chip research-spec-chip--${requirement.extractionStatus || 'pending'}`}
+          key={requirement._id || `${requirement.name}-${index}`}
+          title={`${requirement.sourceReference?.sourceColumnHeader || requirement.name} · ${requirement.worksheet || row.worksheet || 'Worksheet'} row ${requirement.sourceReference?.rowNumber || row.rowNumber} · ${requirement.sourceReference?.cellRange || ''}`}
+        >
+          <strong>{requirement.sourceReference?.sourceColumnHeader || requirement.name}</strong>
+          <span>{formatSourceValue(requirement.originalSourceText ?? requirement.structuredValue)}</span>
+          <small>{requirement.extractionStatus === 'extracted'
+            ? 'Extracted · unverified'
+            : requirement.extractionStatus === 'requiring_review'
+              ? 'Needs review'
+              : requirement.extractionStatus || 'Pending'}
+          </small>
+        </span>
+      ))}
+    </span>
+  );
 }
 
 function filterRows(rows, filter, query) {
@@ -449,7 +473,9 @@ export default function ProductResearchImportReview() {
                     <th>Product / original description</th>
                     <th>Category</th>
                     <th>Original quantity</th>
-                    <th>Specifications</th>
+                    <th>Individual specifications</th>
+                    <th>Catalogue image URL</th>
+                    <th>Original source price (ZAR)</th>
                     <th>Source</th>
                     <th>Validation</th>
                     <th><span className="sr-only">Action</span></th>
@@ -488,10 +514,14 @@ export default function ProductResearchImportReview() {
                           {row.originalQuantityUnit ? ` ${row.originalQuantityUnit}` : ''}
                         </td>
                         <td>
-                          <span className="research-spec-count">
-                            {(row.specificationRequirements || []).length} requirement(s)
-                          </span>
-                          <small className="table-subtext">{extractionSummary(row)}</small>
+                          {specificationCells(row)}
+                        </td>
+                        <td>{sourceLink(row.originalImageUrl, 'Open catalogue URL · unverified')}</td>
+                        <td>
+                          {formatSourceValue(row.originalCataloguePrice)}
+                          {row.originalCataloguePrice !== undefined && row.originalCataloguePrice !== null && row.originalCataloguePrice !== '' && (
+                            <small className="research-catalogue-price-note">Catalogue value · not a verified supplier quote</small>
+                          )}
                         </td>
                         <td>
                           {row.worksheet || 'CSV'}
