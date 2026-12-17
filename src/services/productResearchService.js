@@ -41,6 +41,24 @@ export const getResearchItems = (runId) =>
 export const getResearchItem = (runId, itemId) =>
   withSessionError(api.get(itemPath(runId, itemId)));
 
+export const getResearchItemSearches = (runId, itemId) =>
+  withSessionError(api.get(`${itemPath(runId, itemId)}/searches`));
+
+export const getResearchCandidates = (runId, itemId) =>
+  withSessionError(api.get(`${itemPath(runId, itemId)}/candidates`));
+
+export const createResearchCandidate = (runId, itemId, payload) =>
+  withSessionError(api.post(`${itemPath(runId, itemId)}/candidates`, payload));
+
+export const getCandidatePrices = (runId, candidateId) =>
+  withSessionError(api.get(`${runPath(runId)}/candidates/${id(candidateId)}/prices`));
+
+export const appendCandidatePrice = (runId, candidateId, payload) =>
+  withSessionError(api.post(
+    `${runPath(runId)}/candidates/${id(candidateId)}/prices`,
+    payload,
+  ));
+
 export const deleteResearchItem = (runId, itemId) =>
   withSessionError(api.delete(`${itemPath(runId, itemId)}`));
 

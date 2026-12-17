@@ -4,11 +4,14 @@ import {
   CheckCircle2,
   ClipboardCheck,
   FileSpreadsheet,
+  Plus,
   Trash2,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import PageHeader from '../components/layout/PageHeader.jsx';
 import SpecificationRequirementsEditor from '../components/productResearch/SpecificationRequirementsEditor.jsx';
+import ProductSearchLinks from '../components/productResearch/ProductSearchLinks.jsx';
+import ResearchCandidateCapture from '../components/productResearch/ResearchCandidateCapture.jsx';
 import Button from '../components/ui/Button.jsx';
 import Modal from '../components/ui/Modal.jsx';
 import { ErrorState, LoadingState } from '../components/ui/States.jsx';
@@ -16,6 +19,9 @@ import { useToast } from '../components/ui/Toast.jsx';
 import { useResource } from '../hooks/useResource.js';
 import {
   getResearchItem,
+  getResearchItemSearches,
+  getResearchCandidates,
+  getCandidatePrices,
   getSpecificationRequirements,
   deleteResearchItem,
   updateSpecificationRequirements,
@@ -25,18 +31,39 @@ import {
   formatCatalogueType,
   formatSourceValue,
   formatSpecificationValue,
+  getCandidateQualificationStatus,
+  getCandidateRequirementStatus,
   getRequirementStatus,
 } from '../utils/productResearch.js';
 import { formatDate } from '../utils/formatters.js';
 
 async function loadItem({ runId, itemId }) {
-  const [item, requirements] = await Promise.all([
+  const [item, requirements, searchDiscovery, candidates] = await Promise.all([
     getResearchItem(runId, itemId),
     getSpecificationRequirements(runId, itemId),
+    getResearchItemSearches(runId, itemId),
+    getResearchCandidates(runId, itemId),
   ]);
+  const candidatesWithPrices = await Promise.all(candidates.map(async (candidate) => {
+    try {
+      return {
+        ...candidate,
+        prices: await getCandidatePrices(runId, candidate._id),
+        pricesError: '',
+      };
+    } catch (error) {
+      return {
+        ...candidate,
+        prices: [],
+        pricesError: error.message || 'Price observations could not be loaded.',
+      };
+    }
+  }));
   return {
     item,
     requirements: Array.isArray(requirements) ? requirements : [],
+    searchDiscovery,
+    candidates: candidatesWithPrices,
   };
 }
 
@@ -141,10 +168,16 @@ export default function ProductResearchItem() {
   const [verifying, setVerifying] = useState(false);
   const [confirmVerify, setConfirmVerify] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [captureOpen, setCaptureOpen] = useState(false);
+  const [captureQuery, setCaptureQuery] = useState('');
+  const [candidateFeedback, setCandidateFeedback] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
   const notify = useToast();
   const item = itemResult.data?.item;
+  const requirementsForResearch = itemResult.data?.requirements || [];
+  const searchDiscovery = itemResult.data?.searchDiscovery;
+  const candidates = itemResult.data?.candidates || [];
   const sourceCells = (item?.originalSourceRow?.cells || []).map((cell) => ({
     ...cell,
     cellRange: item.sourceLocation?.rowNumber
@@ -235,6 +268,20 @@ export default function ProductResearchItem() {
     } finally {
       setDeleting(false);
     }
+  }
+
+  function onCandidateSaved({ priceRecorded, priceError, priceCapturedAsNote }) {
+    const message = priceError
+      ? `Candidate saved, but its price observation failed: ${priceError}`
+      : priceCapturedAsNote
+        ? 'Candidate saved. Incomplete price details were retained as unranked listing notes.'
+        : priceRecorded
+          ? 'Candidate and price observation saved. The candidate remains unverified.'
+          : 'Candidate saved. It remains unverified until every applicable requirement has evidence.';
+    const tone = priceError ? 'error' : 'success';
+    setCandidateFeedback({ message, tone });
+    notify(message, tone === 'error' ? 'error' : undefined);
+    void itemResult.refresh();
   }
 
   if (itemResult.loading && !item) return <LoadingState label="Loading research item…" />;
@@ -443,6 +490,195 @@ export default function ProductResearchItem() {
           </div>
         )}
       </section>
+
+      <section className="panel research-discovery-panel">
+        <div className="panel__header">
+          <div>
+            <h2>Product discovery</h2>
+            <p>
+              Open these searches manually, then capture a listing. Search pages
+              are not scraped and captured candidates are not automatically verified.
+            </p>
+          </div>
+          <Button
+            onClick={() => {
+              setCaptureQuery(searchDiscovery?.searches?.[0]?.query || '');
+              setCandidateFeedback(null);
+              setCaptureOpen(true);
+            }}
+          >
+            <Plus size={16} /> Capture listing
+          </Button>
+        </div>
+        {searchDiscovery?.warnings?.map((warning) => (
+          <p className="field-hint research-discovery-warning" key={warning} role="status">
+            {warning}
+          </p>
+        ))}
+        <ProductSearchLinks
+          onCapture={(query) => {
+            setCaptureQuery(query);
+            setCandidateFeedback(null);
+            setCaptureOpen(true);
+          }}
+          searches={searchDiscovery?.searches || []}
+        />
+        {candidateFeedback && (
+          <p
+            className={candidateFeedback.tone === 'error' ? 'form-error' : 'field-hint'}
+            role={candidateFeedback.tone === 'error' ? 'alert' : 'status'}
+          >
+            {candidateFeedback.message}
+          </p>
+        )}
+
+        <div className="research-candidate-list">
+          <h3>Captured product listings <span>{candidates.length}</span></h3>
+          {candidates.length === 0 ? (
+            <div className="research-preview-empty">
+              No candidate listings have been captured for this catalogue item.
+            </div>
+          ) : candidates.map((candidate) => {
+            const qualification = getCandidateQualificationStatus(candidate);
+            const candidateSource = candidate.sourceInformation || {};
+            const listedPriceCapture = candidateSource.priceAsListed;
+            const hasRecordedPriceCapture = listedPriceCapture &&
+              candidate.prices?.some((price) =>
+                Number(price.listedPrice) === Number(listedPriceCapture.value) &&
+                price.currency === listedPriceCapture.currency &&
+                price.priceBasis === listedPriceCapture.priceBasis);
+            return (
+              <article className="research-candidate-card" key={candidate._id}>
+                <header>
+                  <div>
+                    <h4>
+                      <a href={candidate.productUrl} rel="noreferrer noopener" target="_blank">
+                        {candidate.productTitle}
+                      </a>
+                    </h4>
+                    <p>
+                      {[candidate.supplierNameSnapshot, candidate.brand, candidate.model]
+                        .filter(Boolean).join(' · ') || 'Supplier, brand, or model not supplied'}
+                    </p>
+                  </div>
+                  <span className={`research-extraction-status research-extraction-status--${qualification.tone}`}>
+                    {qualification.label}
+                  </span>
+                </header>
+                <div className="research-candidate-meta">
+                  <span>
+                    <strong>Human review:</strong>{' '}
+                    {formatCatalogueType(candidate.humanReview?.status || 'pending')}
+                  </span>
+                  <span>
+                    <strong>Source:</strong>{' '}
+                    {formatCatalogueType(candidateSource.researchSource || 'other')}
+                  </span>
+                  <span>
+                    <strong>Researched:</strong>{' '}
+                    {formatDate(candidateSource.researchedAt || candidate.createdAt)}
+                  </span>
+                  {candidateSource.searchQuery && (
+                    <span><strong>Search query:</strong> {candidateSource.searchQuery}</span>
+                  )}
+                  {candidate.manufacturerReference && (
+                    <span><strong>Part number:</strong> {candidate.manufacturerReference}</span>
+                  )}
+                  {candidate.imageUrl && (
+                    <span>
+                      <strong>Image:</strong>{' '}
+                      <a href={candidate.imageUrl} rel="noreferrer noopener" target="_blank">
+                        Open image
+                      </a>
+                    </span>
+                  )}
+                </div>
+                {candidate.productDescription && (
+                  <p className="research-candidate-description">{candidate.productDescription}</p>
+                )}
+                {candidate.discoveredSpecifications && (
+                  <p className="research-candidate-description">
+                    <strong>Listing specifications — unverified:</strong>{' '}
+                    {formatSourceValue(candidate.discoveredSpecifications)}
+                  </p>
+                )}
+                <div className="research-candidate-requirements">
+                  <strong>Catalogue requirement checks</strong>
+                  {requirementsForResearch.length === 0 ? (
+                    <p>No specifications supplied; this candidate cannot be an exact match.</p>
+                  ) : requirementsForResearch.map((requirement) => {
+                    const check = getCandidateRequirementStatus(candidate, requirement._id);
+                    return (
+                      <div className="research-candidate-requirement" key={requirement._id}>
+                        <span>
+                          {requirement.name}: {formatSpecificationValue(requirement)}
+                        </span>
+                        <span className={`research-extraction-status research-extraction-status--${check.tone}`}>
+                          {check.label}
+                        </span>
+                        {check.assessment?.evidence && (
+                          <small>{check.assessment.evidence}</small>
+                        )}
+                        {check.assessment?.evidenceUrl && (
+                          <a
+                            href={check.assessment.evidenceUrl}
+                            rel="noreferrer noopener"
+                            target="_blank"
+                          >
+                            Open evidence
+                          </a>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                {candidate.pricesError && (
+                  <p className="form-error" role="alert">
+                    Price observations could not be loaded: {candidate.pricesError}
+                  </p>
+                )}
+                {candidate.prices?.length > 0 && (
+                  <div className="research-candidate-prices">
+                    <strong>Recorded price observations — not ranked</strong>
+                    {candidate.prices.map((price) => (
+                      <div key={price._id}>
+                        <span>
+                          {price.currency} {price.listedPrice} · {price.priceBasis}
+                          {' · VAT '}
+                          {formatCatalogueType(price.vatStatus)}
+                          {' · checked '}
+                          {formatDate(price.checkedAt)}
+                        </span>
+                        <a href={price.sourceUrl} rel="noreferrer noopener" target="_blank">
+                          Source
+                        </a>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {listedPriceCapture && (
+                  <p className="field-hint">
+                    Price as displayed in listing:{' '}
+                    {formatSourceValue(listedPriceCapture)}
+                    {!hasRecordedPriceCapture &&
+                      ' — not recorded as a structured price observation'}
+                  </p>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {captureOpen && (
+        <ResearchCandidateCapture
+          initialQuery={captureQuery}
+          itemId={itemId}
+          onClose={() => setCaptureOpen(false)}
+          onSaved={onCandidateSaved}
+          runId={runId}
+        />
+      )}
 
       {confirmVerify && (
         <Modal onClose={() => setConfirmVerify(false)} title="Verify specification extraction">

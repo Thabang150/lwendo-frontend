@@ -28,6 +28,27 @@ export function pruneResearchItemSelection(selectedIds, availableItemIds) {
   return retained.size === selectedIds.size ? selectedIds : retained;
 }
 
+export function getCandidateQualificationStatus(candidate) {
+  const result = candidate?.automaticAssessment?.result;
+  if (result === 'exact_match') return { label: 'EXACT MATCH', tone: 'verified' };
+  if (result === 'non_compliant') return { label: 'MISMATCH', tone: 'review' };
+  if (result === 'partial_match') return { label: 'ALTERNATIVE', tone: 'review' };
+  return { label: 'UNVERIFIED', tone: 'pending' };
+}
+
+export function getCandidateRequirementStatus(candidate, requirementId) {
+  const assessment = candidate?.automaticAssessment?.specificationAssessments?.find(
+    (entry) => String(entry.requirementId) === String(requirementId),
+  );
+  if (['matched', 'match'].includes(assessment?.result)) {
+    return { label: 'Matched with evidence', tone: 'verified', assessment };
+  }
+  if (assessment?.result === 'non_compliant') {
+    return { label: 'Mismatch', tone: 'review', assessment };
+  }
+  return { label: 'Unverified', tone: 'pending', assessment };
+}
+
 export function toggleResearchItemSelection(selectedIds, itemIds) {
   const next = new Set(selectedIds);
   if (itemIds.every((itemId) => next.has(itemId))) {

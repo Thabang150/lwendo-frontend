@@ -9,6 +9,7 @@ import {
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import PageHeader from '../components/layout/PageHeader.jsx';
 import CatalogueUpload from '../components/productResearch/CatalogueUpload.jsx';
+import ProductSearchLinks from '../components/productResearch/ProductSearchLinks.jsx';
 import Button from '../components/ui/Button.jsx';
 import Modal from '../components/ui/Modal.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/States.jsx';
@@ -18,6 +19,7 @@ import {
   deleteResearchItems,
   deleteResearchRun,
   getResearchItems,
+  getResearchItemSearches,
   getResearchRun,
 } from '../services/productResearchService.js';
 import {
@@ -31,6 +33,7 @@ import {
 import { formatDate } from '../utils/formatters.js';
 
 const pageSize = 25;
+const maximumBulkSearchItems = 25;
 
 async function loadRunWorkspace({ runId }) {
   const [runResponse, items] = await Promise.all([
@@ -92,6 +95,10 @@ export default function ProductResearchRun() {
   const [deleteText, setDeleteText] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
+  const [searchDialogOpen, setSearchDialogOpen] = useState(false);
+  const [searchingItems, setSearchingItems] = useState(false);
+  const [searchDialogError, setSearchDialogError] = useState('');
+  const [selectedSearches, setSelectedSearches] = useState([]);
   const items = workspace.data?.items || [];
   const run = workspace.data?.run;
   const filteredItems = useMemo(() => items.filter((item) => {
@@ -139,6 +146,28 @@ export default function ProductResearchRun() {
       ? `Bulk deletion is limited to ${maximumBulkResearchItemSelection} items. Remove some selections first.`
       : '');
     if (!selection.limitExceeded) setSelectedItemIds(selection.selectedIds);
+  }
+
+  async function generateSelectedSearches() {
+    if (selectedItemIds.size > maximumBulkSearchItems) return;
+    setSearchDialogOpen(true);
+    setSearchingItems(true);
+    setSearchDialogError('');
+    setSelectedSearches([]);
+    const selectedItems = items.filter((item) => selectedItemIds.has(item._id));
+    try {
+      const results = await Promise.all(selectedItems.map(async (item) => ({
+        item,
+        discovery: await getResearchItemSearches(runId, item._id),
+      })));
+      setSelectedSearches(results);
+    } catch (error) {
+      setSearchDialogError(
+        error.message || 'Search links could not be generated for the selected items.',
+      );
+    } finally {
+      setSearchingItems(false);
+    }
   }
 
   async function confirmDelete() {
@@ -294,23 +323,41 @@ export default function ProductResearchRun() {
                     />
                   </label>
                   {selectedItemIds.size > 0 && (
-                    <Button
-                      onClick={() => {
-                        setDeleteMode('items');
-                        setDeleteText('');
-                        setDeleteError('');
-                      }}
-                      size="small"
-                      variant="danger"
-                    >
-                      <Trash2 size={14} /> Delete {selectedItemIds.size} selected
-                    </Button>
+                    <>
+                      <Button
+                        disabled={
+                          searchingItems ||
+                          selectedItemIds.size > maximumBulkSearchItems
+                        }
+                        onClick={generateSelectedSearches}
+                        size="small"
+                        variant="secondary"
+                      >
+                        Search {selectedItemIds.size} selected
+                      </Button>
+                      <Button
+                        onClick={() => {
+                          setDeleteMode('items');
+                          setDeleteText('');
+                          setDeleteError('');
+                        }}
+                        size="small"
+                        variant="danger"
+                      >
+                        <Trash2 size={14} /> Delete {selectedItemIds.size} selected
+                      </Button>
+                    </>
                   )}
                 </div>
               )}
             </div>
             {selectionError && (
               <p className="field-hint" role="status">{selectionError}</p>
+            )}
+            {selectedItemIds.size > maximumBulkSearchItems && (
+              <p className="field-hint" role="status">
+                Search links can be generated for up to {maximumBulkSearchItems} selected items at once.
+              </p>
             )}
             {items.length === 0 ? (
               <EmptyState
@@ -486,6 +533,38 @@ export default function ProductResearchRun() {
                 variant="danger"
               >
                 {deleting ? 'Deleting…' : 'Confirm deletion'}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {searchDialogOpen && (
+        <Modal
+          onClose={() => setSearchDialogOpen(false)}
+          title="Search selected catalogue items"
+          size="large"
+        >
+          <div className="form-stack">
+            <p className="field-hint">
+              Search links open in separate tabs. Lwendo does not scrape search-result pages.
+            </p>
+            {searchDialogError && (
+              <p className="form-error" role="alert">{searchDialogError}</p>
+            )}
+            {searchingItems && <LoadingState label="Generating product searches…" />}
+            {selectedSearches.map(({ item, discovery }) => (
+              <section className="research-bulk-search-item" key={item._id}>
+                <h3>{item.productCode || item.originalProductDescription}</h3>
+                <p>{item.originalProductDescription}</p>
+                {discovery.warnings?.map((warning) => (
+                  <p className="field-hint" key={warning} role="status">{warning}</p>
+                ))}
+                <ProductSearchLinks searches={discovery.searches || []} />
+              </section>
+            ))}
+            <div className="form-actions">
+              <Button onClick={() => setSearchDialogOpen(false)} variant="secondary">
+                Close
               </Button>
             </div>
           </div>

@@ -5,6 +5,8 @@ import {
   formatCatalogueType,
   formatSourceValue,
   formatSpecificationValue,
+  getCandidateQualificationStatus,
+  getCandidateRequirementStatus,
   getRequirementStatus,
   isImportRowBlocked,
   maximumBulkResearchItemSelection,
@@ -85,6 +87,41 @@ test('selects and deselects visible items without exceeding the bulk-delete limi
   assert.equal(rejected.limitExceeded, true);
   assert.equal(rejected.selectedIds.size, maximumBulkResearchItemSelection);
   assert.equal(rejected.selectedIds.has('extra-item'), false);
+});
+
+test('displays candidate assessment outcomes and leaves unassessed requirements unverified', () => {
+  const candidate = {
+    automaticAssessment: {
+      result: 'not_assessed',
+      specificationAssessments: [{
+        requirementId: 'req-1',
+        result: 'matched',
+        evidence: 'Manufacturer page states the rating.',
+      }],
+    },
+    humanReview: { status: 'pending' },
+  };
+  assert.equal(getCandidateQualificationStatus(candidate).label, 'UNVERIFIED');
+  assert.equal(
+    getCandidateRequirementStatus(candidate, 'req-1').label,
+    'Matched with evidence',
+  );
+  assert.equal(
+    getCandidateRequirementStatus(candidate, 'req-2').label,
+    'Unverified',
+  );
+  assert.equal(
+    getCandidateQualificationStatus({
+      automaticAssessment: { result: 'non_compliant' },
+    }).label,
+    'MISMATCH',
+  );
+  assert.equal(
+    getCandidateQualificationStatus({
+      automaticAssessment: { result: 'exact_match' },
+    }).label,
+    'EXACT MATCH',
+  );
 });
 
 test('derives select-all state from the current visible items and prunes deleted selections', () => {
