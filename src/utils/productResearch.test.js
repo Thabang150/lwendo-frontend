@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  areAllVisibleResearchItemsSelected,
   formatCatalogueType,
   formatSourceValue,
   formatSpecificationValue,
   getRequirementStatus,
   isImportRowBlocked,
   maximumBulkResearchItemSelection,
+  pruneResearchItemSelection,
   rowNeedsAttention,
   toggleResearchItemSelection,
 } from './productResearch.js';
@@ -83,4 +85,26 @@ test('selects and deselects visible items without exceeding the bulk-delete limi
   assert.equal(rejected.limitExceeded, true);
   assert.equal(rejected.selectedIds.size, maximumBulkResearchItemSelection);
   assert.equal(rejected.selectedIds.has('extra-item'), false);
+});
+
+test('derives select-all state from the current visible items and prunes deleted selections', () => {
+  const selected = new Set(['a', 'b']);
+  assert.equal(areAllVisibleResearchItemsSelected([], selected), false);
+  assert.equal(areAllVisibleResearchItemsSelected(['a', 'b'], new Set()), false);
+  assert.equal(areAllVisibleResearchItemsSelected(['a', 'b'], new Set(['a'])), false);
+  assert.equal(areAllVisibleResearchItemsSelected(['a', 'b'], selected), true);
+
+  // Filtering or pagination scopes the checkbox to the items currently shown.
+  assert.equal(areAllVisibleResearchItemsSelected(['b'], selected), true);
+  assert.equal(areAllVisibleResearchItemsSelected(['c'], selected), false);
+
+  const refreshedSelection = pruneResearchItemSelection(
+    new Set(['a', 'removed']),
+    new Set(['a', 'b']),
+  );
+  assert.deepEqual([...refreshedSelection], ['a']);
+  assert.deepEqual(
+    [...pruneResearchItemSelection(selected, new Set(['a', 'b']))],
+    ['a', 'b'],
+  );
 });

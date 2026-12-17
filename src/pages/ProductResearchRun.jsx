@@ -21,9 +21,11 @@ import {
   getResearchRun,
 } from '../services/productResearchService.js';
 import {
+  areAllVisibleResearchItemsSelected,
   formatCatalogueType,
   formatSourceValue,
   maximumBulkResearchItemSelection,
+  pruneResearchItemSelection,
   toggleResearchItemSelection,
 } from '../utils/productResearch.js';
 import { formatDate } from '../utils/formatters.js';
@@ -103,16 +105,27 @@ export default function ProductResearchRun() {
   }), [items, query]);
   const pageCount = Math.max(1, Math.ceil(filteredItems.length / pageSize));
   const visibleItems = filteredItems.slice((page - 1) * pageSize, page * pageSize);
+  const visibleItemIds = visibleItems.map((item) => item._id);
+  const availableItemIds = useMemo(() => new Set(items.map((item) => item._id)), [items]);
+  const allVisibleSelected = areAllVisibleResearchItemsSelected(
+    visibleItemIds,
+    selectedItemIds,
+  );
 
   useEffect(() => {
     setSelectedItemIds(new Set());
     setSelectionError('');
   }, [runId]);
 
+  useEffect(() => {
+    if (!workspace.data) return;
+    setSelectedItemIds((current) => pruneResearchItemSelection(current, availableItemIds));
+  }, [availableItemIds, workspace.data]);
+
   function toggleVisibleItems() {
     const selection = toggleResearchItemSelection(
       selectedItemIds,
-      visibleItems.map((item) => item._id),
+      visibleItemIds,
     );
     setSelectionError(selection.limitExceeded
       ? `Bulk deletion is limited to ${maximumBulkResearchItemSelection} items. Remove some selections first.`

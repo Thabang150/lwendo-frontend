@@ -18,6 +18,16 @@ const nonBlockingWarningCodes = new Set([
 
 export const maximumBulkResearchItemSelection = 500;
 
+export function areAllVisibleResearchItemsSelected(visibleItemIds, selectedIds) {
+  return visibleItemIds.length > 0 &&
+    visibleItemIds.every((itemId) => selectedIds.has(itemId));
+}
+
+export function pruneResearchItemSelection(selectedIds, availableItemIds) {
+  const retained = new Set([...selectedIds].filter((itemId) => availableItemIds.has(itemId)));
+  return retained.size === selectedIds.size ? selectedIds : retained;
+}
+
 export function toggleResearchItemSelection(selectedIds, itemIds) {
   const next = new Set(selectedIds);
   if (itemIds.every((itemId) => next.has(itemId))) {
