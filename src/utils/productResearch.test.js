@@ -6,7 +6,9 @@ import {
   formatSpecificationValue,
   getRequirementStatus,
   isImportRowBlocked,
+  maximumBulkResearchItemSelection,
   rowNeedsAttention,
+  toggleResearchItemSelection,
 } from './productResearch.js';
 
 test('formats original values without assuming a numeric quantity', () => {
@@ -64,4 +66,21 @@ test('distinguishes attention warnings from backend-blocking validation warnings
   assert.equal(isImportRowBlocked({
     warnings: [{ code: 'quantity_not_supplied' }],
   }), false);
+});
+
+test('selects and deselects visible items without exceeding the bulk-delete limit', () => {
+  const partial = toggleResearchItemSelection(new Set(['a']), ['a', 'b']);
+  assert.deepEqual([...partial.selectedIds], ['a', 'b']);
+  assert.equal(partial.limitExceeded, false);
+
+  const deselected = toggleResearchItemSelection(partial.selectedIds, ['a', 'b']);
+  assert.deepEqual([...deselected.selectedIds], []);
+
+  const atLimit = new Set(
+    Array.from({ length: maximumBulkResearchItemSelection }, (_, index) => `item-${index}`),
+  );
+  const rejected = toggleResearchItemSelection(atLimit, ['extra-item']);
+  assert.equal(rejected.limitExceeded, true);
+  assert.equal(rejected.selectedIds.size, maximumBulkResearchItemSelection);
+  assert.equal(rejected.selectedIds.has('extra-item'), false);
 });

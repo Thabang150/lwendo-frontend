@@ -1,19 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ArrowUpRight, FileSpreadsheet, Search } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  FileSpreadsheet,
+  Search,
+  Trash2,
+} from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import PageHeader from '../components/layout/PageHeader.jsx';
 import CatalogueUpload from '../components/productResearch/CatalogueUpload.jsx';
 import Button from '../components/ui/Button.jsx';
+import Modal from '../components/ui/Modal.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/ui/States.jsx';
 import { useToast } from '../components/ui/Toast.jsx';
 import { useResource } from '../hooks/useResource.js';
 import {
+  deleteResearchItems,
+  deleteResearchRun,
   getResearchItems,
   getResearchRun,
 } from '../services/productResearchService.js';
 import {
   formatCatalogueType,
   formatSourceValue,
+  maximumBulkResearchItemSelection,
+  toggleResearchItemSelection,
 } from '../utils/productResearch.js';
 import { formatDate } from '../utils/formatters.js';
 
@@ -73,6 +84,12 @@ export default function ProductResearchRun() {
   const [page, setPage] = useState(1);
   const [previewId, setPreviewId] = useState('');
   const [previewStorageError, setPreviewStorageError] = useState('');
+  const [selectedItemIds, setSelectedItemIds] = useState(() => new Set());
+  const [selectionError, setSelectionError] = useState('');
+  const [deleteMode, setDeleteMode] = useState('');
+  const [deleteText, setDeleteText] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const items = workspace.data?.items || [];
   const run = workspace.data?.run;
   const filteredItems = useMemo(() => items.filter((item) => {
@@ -86,6 +103,58 @@ export default function ProductResearchRun() {
   }), [items, query]);
   const pageCount = Math.max(1, Math.ceil(filteredItems.length / pageSize));
   const visibleItems = filteredItems.slice((page - 1) * pageSize, page * pageSize);
+
+  useEffect(() => {
+    setSelectedItemIds(new Set());
+    setSelectionError('');
+  }, [runId]);
+
+  function toggleVisibleItems() {
+    const selection = toggleResearchItemSelection(
+      selectedItemIds,
+      visibleItems.map((item) => item._id),
+    );
+    setSelectionError(selection.limitExceeded
+      ? `Bulk deletion is limited to ${maximumBulkResearchItemSelection} items. Remove some selections first.`
+      : '');
+    if (!selection.limitExceeded) setSelectedItemIds(selection.selectedIds);
+  }
+
+  function toggleItem(itemId) {
+    const selection = toggleResearchItemSelection(selectedItemIds, [itemId]);
+    setSelectionError(selection.limitExceeded
+      ? `Bulk deletion is limited to ${maximumBulkResearchItemSelection} items. Remove some selections first.`
+      : '');
+    if (!selection.limitExceeded) setSelectedItemIds(selection.selectedIds);
+  }
+
+  async function confirmDelete() {
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      if (deleteMode === 'run') {
+        await deleteResearchRun(runId, deleteText);
+        notify('Research run and its associated research data were deleted.');
+        navigate('/product-research');
+        return;
+      }
+      const result = await deleteResearchItems(runId, [...selectedItemIds]);
+      setSelectedItemIds(new Set());
+      setSelectionError('');
+      setDeleteMode('');
+      setDeleteText('');
+      notify(`${result.deletedItems} item${result.deletedItems === 1 ? '' : 's'} and associated research data deleted.`);
+      await workspace.refresh();
+    } catch (error) {
+      setDeleteError(
+        error.status === 401
+          ? 'Your staff session has expired. Sign in again, then retry deletion.'
+          : error.message || 'The selected research data could not be deleted.',
+      );
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   useEffect(() => {
     try {
@@ -138,7 +207,21 @@ export default function ProductResearchRun() {
             <Link to="/product-research"><ArrowLeft size={15} /> All research runs</Link>
           </div>
           <PageHeader
-            action={<RunStatus status={run.status} />}
+            action={(
+              <div className="detail-actions">
+                <RunStatus status={run.status} />
+                <Button
+                  onClick={() => {
+                    setDeleteMode('run');
+                    setDeleteText('');
+                    setDeleteError('');
+                  }}
+                  variant="danger"
+                >
+                  <Trash2 size={15} /> Delete run
+                </Button>
+              </div>
+            )}
             description={run.description || `${formatCatalogueType(run.catalogueType)} product catalogue research.`}
             title={run.name}
           />
@@ -155,7 +238,7 @@ export default function ProductResearchRun() {
               <div className="panel__header">
                 <div>
                   <h2>Import a catalogue</h2>
-                  <p>Upload a CSV or XLSX file. Review and confirm before items are created.</p>
+                  <p>Upload JSON or a legacy CSV/XLSX file. Review and confirm before items are created.</p>
                 </div>
               </div>
               <CatalogueUpload onUploaded={onUploaded} runId={runId} />
@@ -184,20 +267,38 @@ export default function ProductResearchRun() {
                 <span>{items.length}</span>
               </div>
               {items.length > 0 && (
-                <label className="search-field">
-                  <Search aria-hidden="true" size={17} />
-                  <input
-                    aria-label="Search catalogue items"
-                    onChange={(event) => {
-                      setPage(1);
-                      setQuery(event.target.value);
-                    }}
-                    placeholder="Search catalogue items…"
-                    value={query}
-                  />
-                </label>
+                <div className="list-toolbar__controls">
+                  <label className="search-field">
+                    <Search aria-hidden="true" size={17} />
+                    <input
+                      aria-label="Search catalogue items"
+                      onChange={(event) => {
+                        setPage(1);
+                        setQuery(event.target.value);
+                      }}
+                      placeholder="Search catalogue items…"
+                      value={query}
+                    />
+                  </label>
+                  {selectedItemIds.size > 0 && (
+                    <Button
+                      onClick={() => {
+                        setDeleteMode('items');
+                        setDeleteText('');
+                        setDeleteError('');
+                      }}
+                      size="small"
+                      variant="danger"
+                    >
+                      <Trash2 size={14} /> Delete {selectedItemIds.size} selected
+                    </Button>
+                  )}
+                </div>
               )}
             </div>
+            {selectionError && (
+              <p className="field-hint" role="status">{selectionError}</p>
+            )}
             {items.length === 0 ? (
               <EmptyState
                 description="Upload a catalogue above. Its rows will appear here only after you confirm the preview."
@@ -209,6 +310,14 @@ export default function ProductResearchRun() {
                   <table className="data-table research-items-table">
                     <thead>
                       <tr>
+                        <th>
+                          <input
+                            aria-label="Select all visible catalogue items"
+                            checked={allVisibleSelected}
+                            onChange={toggleVisibleItems}
+                            type="checkbox"
+                          />
+                        </th>
                         <th>Source item</th>
                         <th>Category</th>
                         <th>Original quantity</th>
@@ -220,6 +329,14 @@ export default function ProductResearchRun() {
                     <tbody>
                       {visibleItems.map((item) => (
                         <tr key={item._id}>
+                          <td>
+                            <input
+                              aria-label={`Select ${item.productCode || item.originalProductDescription}`}
+                              checked={selectedItemIds.has(item._id)}
+                              onChange={() => toggleItem(item._id)}
+                              type="checkbox"
+                            />
+                          </td>
                           <td>
                             <span className="research-item-cell">
                               <strong>{formatSourceValue(item.productCode) !== '—'
@@ -298,6 +415,68 @@ export default function ProductResearchRun() {
             )}
           </section>
         </>
+      )}
+      {deleteMode && (
+        <Modal
+          onClose={() => {
+            if (!deleting) setDeleteMode('');
+          }}
+          title={deleteMode === 'run' ? 'Delete research run' : 'Delete selected items'}
+        >
+          <div className="form-stack">
+            {deleteMode === 'run' ? (
+              <>
+                <p>
+                  This permanently deletes <strong>{run?.name}</strong>, its catalogue items,
+                  candidates, price observations and import previews. Canonical products,
+                  suppliers and procurement records are not affected.
+                </p>
+                <label className="field">
+                  <span>Type the run name to confirm</span>
+                  <input
+                    autoComplete="off"
+                    onChange={(event) => setDeleteText(event.target.value)}
+                    value={deleteText}
+                  />
+                </label>
+              </>
+            ) : (
+              <>
+                <p>
+                  Permanently delete {selectedItemIds.size} selected catalogue item(s),
+                  including their research candidates and price observations?
+                </p>
+                <label className="field">
+                  <span>Type DELETE to confirm</span>
+                  <input
+                    autoComplete="off"
+                    onChange={(event) => setDeleteText(event.target.value)}
+                    value={deleteText}
+                  />
+                </label>
+              </>
+            )}
+            {deleteError && <p className="form-error" role="alert">{deleteError}</p>}
+            <div className="form-actions">
+              <Button
+                disabled={deleting}
+                onClick={() => setDeleteMode('')}
+                variant="secondary"
+              >
+                Cancel
+              </Button>
+              <Button
+                disabled={deleting || (deleteMode === 'run'
+                  ? deleteText !== run?.name
+                  : deleteText !== 'DELETE')}
+                onClick={confirmDelete}
+                variant="danger"
+              >
+                {deleting ? 'Deleting…' : 'Confirm deletion'}
+              </Button>
+            </div>
+          </div>
+        </Modal>
       )}
     </>
   );

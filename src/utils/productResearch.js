@@ -16,6 +16,22 @@ const nonBlockingWarningCodes = new Set([
   'quantity_not_supplied',
 ]);
 
+export const maximumBulkResearchItemSelection = 500;
+
+export function toggleResearchItemSelection(selectedIds, itemIds) {
+  const next = new Set(selectedIds);
+  if (itemIds.every((itemId) => next.has(itemId))) {
+    itemIds.forEach((itemId) => next.delete(itemId));
+    return { selectedIds: next, limitExceeded: false };
+  }
+  const additions = itemIds.filter((itemId) => !next.has(itemId));
+  if (next.size + additions.length > maximumBulkResearchItemSelection) {
+    return { selectedIds: new Set(selectedIds), limitExceeded: true };
+  }
+  additions.forEach((itemId) => next.add(itemId));
+  return { selectedIds: next, limitExceeded: false };
+}
+
 export function formatSourceValue(value) {
   if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'string') return value;

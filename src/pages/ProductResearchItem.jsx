@@ -4,8 +4,9 @@ import {
   CheckCircle2,
   ClipboardCheck,
   FileSpreadsheet,
+  Trash2,
 } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import PageHeader from '../components/layout/PageHeader.jsx';
 import SpecificationRequirementsEditor from '../components/productResearch/SpecificationRequirementsEditor.jsx';
 import Button from '../components/ui/Button.jsx';
@@ -16,6 +17,7 @@ import { useResource } from '../hooks/useResource.js';
 import {
   getResearchItem,
   getSpecificationRequirements,
+  deleteResearchItem,
   updateSpecificationRequirements,
   verifySpecificationExtraction,
 } from '../services/productResearchService.js';
@@ -131,12 +133,15 @@ function excelColumnName(number) {
 
 export default function ProductResearchItem() {
   const { runId, itemId } = useParams();
+  const navigate = useNavigate();
   const itemResult = useResource(loadItem, { runId, itemId });
   const [requirements, setRequirements] = useState([]);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [confirmVerify, setConfirmVerify] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
   const notify = useToast();
   const item = itemResult.data?.item;
@@ -213,6 +218,25 @@ export default function ProductResearchItem() {
     }
   }
 
+  async function removeItem() {
+    setDeleting(true);
+    setError('');
+    try {
+      await deleteResearchItem(runId, itemId);
+      notify('Research item and associated candidates and price observations deleted.');
+      navigate(`/product-research/${runId}`);
+    } catch (deleteError) {
+      setError(
+        deleteError.status === 401
+          ? 'Your staff session has expired. Sign in again, then retry deletion.'
+          : deleteError.message || 'The research item could not be deleted.',
+      );
+      setConfirmDelete(false);
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   if (itemResult.loading && !item) return <LoadingState label="Loading research item…" />;
   if (itemResult.error && !item) {
     return (
@@ -233,9 +257,14 @@ export default function ProductResearchItem() {
       </div>
       <PageHeader
         action={(
-          <span className={`status-badge status-badge--${item.researchStatus || 'draft'}`}>
-            <span />{formatCatalogueType(item.researchStatus)}
-          </span>
+          <div className="detail-actions">
+            <span className={`status-badge status-badge--${item.researchStatus || 'draft'}`}>
+              <span />{formatCatalogueType(item.researchStatus)}
+            </span>
+            <Button onClick={() => setConfirmDelete(true)} variant="danger">
+              <Trash2 size={15} /> Delete item
+            </Button>
+          </div>
         )}
         description="Original catalogue information is read-only. Structured requirements can be reviewed and corrected."
         title={item.productCode || item.originalProductDescription || 'Research item'}
@@ -388,6 +417,7 @@ export default function ProductResearchItem() {
                     <span>
                       <strong>Source location</strong>{' '}
                       {[
+                        requirement.sourceReference?.documentSection,
                         requirement.sourceReference?.worksheet,
                         requirement.sourceReference?.rowNumber
                           ? `row ${requirement.sourceReference.rowNumber}`
@@ -428,6 +458,26 @@ export default function ProductResearchItem() {
               <Button disabled={verifying} onClick={verifyRequirements}>
                 <CheckCircle2 size={16} />
                 {verifying ? 'Verifying…' : 'Confirm verification'}
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {confirmDelete && (
+        <Modal onClose={() => !deleting && setConfirmDelete(false)} title="Delete research item">
+          <div className="form-stack">
+            <p>
+              Permanently delete this catalogue item and its research candidates
+              and price observations? Original canonical products, suppliers and
+              procurement records will not be affected.
+            </p>
+            {error && <p className="form-error" role="alert">{error}</p>}
+            <div className="form-actions">
+              <Button disabled={deleting} onClick={() => setConfirmDelete(false)} variant="secondary">
+                Cancel
+              </Button>
+              <Button disabled={deleting} onClick={removeItem} variant="danger">
+                {deleting ? 'Deleting…' : 'Delete item'}
               </Button>
             </div>
           </div>

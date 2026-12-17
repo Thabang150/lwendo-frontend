@@ -41,6 +41,15 @@ export const getResearchItems = (runId) =>
 export const getResearchItem = (runId, itemId) =>
   withSessionError(api.get(itemPath(runId, itemId)));
 
+export const deleteResearchItem = (runId, itemId) =>
+  withSessionError(api.delete(`${itemPath(runId, itemId)}`));
+
+export const deleteResearchItems = (runId, itemIds) =>
+  withSessionError(api.delete(`${runPath(runId)}/items`, { itemIds }));
+
+export const deleteResearchRun = (runId, confirmation) =>
+  withSessionError(api.delete(runPath(runId), { confirmation }));
+
 export const getSpecificationRequirements = (runId, itemId) =>
   withSessionError(api.get(`${itemPath(runId, itemId)}/specification-requirements`));
 

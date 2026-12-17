@@ -223,5 +223,5 @@ export const api = {
   postForm: (path, body) => apiRequest(path, { method: 'POST', body }),
   put: (path, body) => apiRequest(path, { method: 'PUT', body }),
   patch: (path, body) => apiRequest(path, { method: 'PATCH', body }),
-  delete: (path) => apiRequest(path, { method: 'DELETE' }),
+  delete: (path, body) => apiRequest(path, { method: 'DELETE', body }),
 };
